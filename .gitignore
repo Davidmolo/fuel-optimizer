@@ -4,5 +4,24 @@ Docs/INTEGRATION_SECRETS_BACKUP.md
 # One-off audit script output (keep the .ts runners in git)
 backend/scripts/*-output.json
 backend/scripts/*-audit.json
+backend/scripts/*-complete.json
 backend/scripts/*-err.txt
 backend/scripts/*.log
+backend/scripts/copilot-assets.export.pre-v2.json
+
+# Inbox dev probes (production tools live under probe-price-inbox.ts)
+backend/scripts/probe-price-inbox-pilot-body.ts
+backend/scripts/probe-price-inbox-pilot.ts
+backend/scripts/probe-price-inbox-sapp.ts
+backend/scripts/import-sapp-bros-inbox-once.ts
+
+# Extra pricing samples outside Docs/pricing files/ (tests use that folder)
+/Docs/Blue Stallion LLC*.xlsx
+/Docs/BLUE STALLION LLC*.csv
+/Docs/cp383173.xls
+/Docs/MVPF*.xlsx
+
+# Local reference docs (not required to run the app)
+/Docs/WEX*
+/Docs/Fuel_Optimizer_Brief.docx
+/Docs/transcript-1.txt
