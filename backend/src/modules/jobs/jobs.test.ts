@@ -39,7 +39,7 @@ describe("cron", () => {
     const assignments = new Date("2026-08-28T12:22:00.000Z");
 
     assert.equal(matchesCron("*/5 * * * *", telemetry), true);
-    assert.equal(matchesCron("2,12,22,32,42,52 * * * *", loads), true);
+    assert.equal(matchesCron("*/2 * * * *", loads), true);
     assert.equal(matchesCron("7,22,37,52 * * * *", assignments), true);
     assert.equal(matchesCron("*/5 * * * *", loads), false);
   });

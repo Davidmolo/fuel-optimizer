@@ -48,6 +48,7 @@ import {
   mergeFuelStopStatusFromTripResponse,
 } from "./fuel-stop-status";
 import { mapLoadDestinationsToTripStops } from "./map-load-to-trip-stops";
+import { openRoadAlkTripIsLive } from "./openroad-alk-trip";
 import {
   confirmOwnedTripForFuelUpdate,
   isActiveTabletTripStatus,
@@ -977,10 +978,35 @@ function unwrapTripResponse(body: TripManagementTripResponse & { data?: TripMana
   return body;
 }
 
+async function findOpenRoadTabletTrip(load: TmsLoadDocument): Promise<TabletTripCandidate | null> {
+  const alkTripId = load.openroadAlkTripId?.trim();
+  if (!alkTripId) {
+    return null;
+  }
+
+  try {
+    const full = unwrapTripResponse(await getTripByAlkTripId(alkTripId));
+    const candidate = toTabletTripCandidate(full);
+    if (!candidate || !openRoadAlkTripIsLive(candidate.tripStatus)) {
+      return null;
+    }
+    return candidate;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Trimble read failed";
+    console.warn(`OpenRoad alk trip ${alkTripId} was not used: ${detail}`);
+    return null;
+  }
+}
+
 async function findActiveTabletTripForLoad(
   load: TmsLoadDocument,
   tspDriverId: string,
 ): Promise<TabletTripCandidate | null> {
+  const fromOpenRoad = await findOpenRoadTabletTrip(load);
+  if (fromOpenRoad) {
+    return fromOpenRoad;
+  }
+
   const trips = await searchTripsByDriverId(tspDriverId);
   const candidates: TabletTripCandidate[] = [];
 

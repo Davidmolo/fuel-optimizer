@@ -1,25 +1,23 @@
 {
   "summary": {
-    "activeFleet": 190,
-    "withTrimbleAssetId": 48,
-    "withoutTrimbleAssetId": 142,
-    "cleanNumericUnitsMissing": 116,
+    "activeFleet": 191,
+    "withTrimbleAssetId": 56,
+    "withoutTrimbleAssetId": 135,
+    "cleanNumericUnitsMissing": 109,
     "dirtyUnitLabelsMissing": 26,
-    "exportRows": 56,
-    "exportUnitsMissingFromFleet": 1,
-    "skippedExportAssets": 8,
-    "numericAssetIdNotEqualUnit": 52,
+    "exportRows": 57,
+    "exportUnitsMissingFromFleet": 0,
+    "skippedExportAssets": 6,
+    "numericAssetIdNotEqualUnit": 55,
     "missingByReason": {
-      "not_in_copilot_export_as_unit": 135,
-      "not_activated": 3,
+      "not_in_copilot_export_as_unit": 131,
       "missing_trip_management": 3,
-      "export_ok_but_not_synced": 1
+      "not_activated": 1
     },
     "cleanMissingByReason": {
-      "not_in_copilot_export_as_unit": 109,
-      "not_activated": 3,
+      "not_in_copilot_export_as_unit": 105,
       "missing_trip_management": 3,
-      "export_ok_but_not_synced": 1
+      "not_activated": 1
     }
   },
   "fleetTrucksMissingAssetId": [
@@ -143,13 +141,6 @@
       "exportStatus": null
     },
     {
-      "unit": "187",
-      "reason": "not_activated",
-      "exportAssetId": "1020",
-      "exportName": "Joseph Wimmer #187",
-      "exportStatus": "Assigned"
-    },
-    {
       "unit": "188",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
@@ -158,10 +149,10 @@
     },
     {
       "unit": "193",
-      "reason": "missing_trip_management",
-      "exportAssetId": "992",
-      "exportName": "193 (Andre)",
-      "exportStatus": "Unassigned"
+      "reason": "not_in_copilot_export_as_unit",
+      "exportAssetId": null,
+      "exportName": null,
+      "exportStatus": null
     },
     {
       "unit": "196",
@@ -179,13 +170,6 @@
     },
     {
       "unit": "198",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
-      "unit": "199",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -242,13 +226,6 @@
     },
     {
       "unit": "209",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
-      "unit": "211",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -410,13 +387,6 @@
     },
     {
       "unit": "234",
-      "reason": "export_ok_but_not_synced",
-      "exportAssetId": "934",
-      "exportName": "Michael Mcginnis #234",
-      "exportStatus": "Activated"
-    },
-    {
-      "unit": "235",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -424,13 +394,6 @@
     },
     {
       "unit": "244",
-      "reason": "not_activated",
-      "exportAssetId": "NR2128",
-      "exportName": "244 (Eric)",
-      "exportStatus": "Assigned"
-    },
-    {
-      "unit": "248",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -440,15 +403,15 @@
       "unit": "259",
       "reason": "missing_trip_management",
       "exportAssetId": "965",
-      "exportName": "259 (Chris)",
+      "exportName": "Patrick Huggins #259",
       "exportStatus": "Unassigned"
     },
     {
       "unit": "263",
-      "reason": "not_activated",
+      "reason": "missing_trip_management",
       "exportAssetId": "648",
       "exportName": "Ronnie Sieg #263",
-      "exportStatus": "Assigned"
+      "exportStatus": "Unassigned"
     },
     {
       "unit": "265",
@@ -458,28 +421,7 @@
       "exportStatus": null
     },
     {
-      "unit": "267",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
-      "unit": "269",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
       "unit": "275",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
-      "unit": "279",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -711,10 +653,10 @@
     },
     {
       "unit": "693",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
+      "reason": "not_activated",
+      "exportAssetId": "451",
+      "exportName": "Lucian Cantus #693",
+      "exportStatus": "Assigned"
     },
     {
       "unit": "694 Owner Operator",
@@ -962,6 +904,13 @@
       "exportStatus": null
     },
     {
+      "unit": "587405",
+      "reason": "not_in_copilot_export_as_unit",
+      "exportAssetId": null,
+      "exportName": null,
+      "exportStatus": null
+    },
+    {
       "unit": "589899",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
@@ -1097,13 +1046,6 @@
       "exportStatus": null
     },
     {
-      "unit": "187",
-      "reason": "not_activated",
-      "exportAssetId": "1020",
-      "exportName": "Joseph Wimmer #187",
-      "exportStatus": "Assigned"
-    },
-    {
       "unit": "188",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
@@ -1112,10 +1054,10 @@
     },
     {
       "unit": "193",
-      "reason": "missing_trip_management",
-      "exportAssetId": "992",
-      "exportName": "193 (Andre)",
-      "exportStatus": "Unassigned"
+      "reason": "not_in_copilot_export_as_unit",
+      "exportAssetId": null,
+      "exportName": null,
+      "exportStatus": null
     },
     {
       "unit": "196",
@@ -1133,13 +1075,6 @@
     },
     {
       "unit": "198",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
-      "unit": "199",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -1196,13 +1131,6 @@
     },
     {
       "unit": "209",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
-      "unit": "211",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -1336,13 +1264,6 @@
     },
     {
       "unit": "234",
-      "reason": "export_ok_but_not_synced",
-      "exportAssetId": "934",
-      "exportName": "Michael Mcginnis #234",
-      "exportStatus": "Activated"
-    },
-    {
-      "unit": "235",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -1350,13 +1271,6 @@
     },
     {
       "unit": "244",
-      "reason": "not_activated",
-      "exportAssetId": "NR2128",
-      "exportName": "244 (Eric)",
-      "exportStatus": "Assigned"
-    },
-    {
-      "unit": "248",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -1366,15 +1280,15 @@
       "unit": "259",
       "reason": "missing_trip_management",
       "exportAssetId": "965",
-      "exportName": "259 (Chris)",
+      "exportName": "Patrick Huggins #259",
       "exportStatus": "Unassigned"
     },
     {
       "unit": "263",
-      "reason": "not_activated",
+      "reason": "missing_trip_management",
       "exportAssetId": "648",
       "exportName": "Ronnie Sieg #263",
-      "exportStatus": "Assigned"
+      "exportStatus": "Unassigned"
     },
     {
       "unit": "265",
@@ -1384,28 +1298,7 @@
       "exportStatus": null
     },
     {
-      "unit": "267",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
-      "unit": "269",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
       "unit": "275",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
-    },
-    {
-      "unit": "279",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
       "exportName": null,
@@ -1588,10 +1481,10 @@
     },
     {
       "unit": "693",
-      "reason": "not_in_copilot_export_as_unit",
-      "exportAssetId": null,
-      "exportName": null,
-      "exportStatus": null
+      "reason": "not_activated",
+      "exportAssetId": "451",
+      "exportName": "Lucian Cantus #693",
+      "exportStatus": "Assigned"
     },
     {
       "unit": "695",
@@ -1804,6 +1697,13 @@
       "exportStatus": null
     },
     {
+      "unit": "587405",
+      "reason": "not_in_copilot_export_as_unit",
+      "exportAssetId": null,
+      "exportName": null,
+      "exportStatus": null
+    },
+    {
       "unit": "589899",
       "reason": "not_in_copilot_export_as_unit",
       "exportAssetId": null,
@@ -1862,9 +1762,16 @@
   ],
   "exportAssetsSkipped": [
     {
-      "assetId": "1020",
-      "unit": "187",
-      "name": "Joseph Wimmer #187",
+      "assetId": "1036",
+      "unit": "242",
+      "name": "Jofhua Agenor #242",
+      "reason": "not_activated",
+      "status": "Assigned"
+    },
+    {
+      "assetId": "451",
+      "unit": "693",
+      "name": "Lucian Cantus #693",
       "reason": "not_activated",
       "status": "Assigned"
     },
@@ -1872,27 +1779,13 @@
       "assetId": "648",
       "unit": "263",
       "name": "Ronnie Sieg #263",
-      "reason": "not_activated",
-      "status": "Assigned"
+      "reason": "missing_trip_management",
+      "status": "Unassigned"
     },
     {
       "assetId": "965",
       "unit": "259",
-      "name": "259 (Chris)",
-      "reason": "missing_trip_management",
-      "status": "Unassigned"
-    },
-    {
-      "assetId": "967",
-      "unit": "967",
-      "name": "967 (Nikola)",
-      "reason": "missing_trip_management",
-      "status": "Unassigned"
-    },
-    {
-      "assetId": "992",
-      "unit": "193",
-      "name": "193 (Andre)",
+      "name": "Patrick Huggins #259",
       "reason": "missing_trip_management",
       "status": "Unassigned"
     },
@@ -1909,25 +1802,9 @@
       "name": "Cheryl Day #623",
       "reason": "missing_trip_management",
       "status": "Activated"
-    },
-    {
-      "assetId": "NR2128",
-      "unit": "244",
-      "name": "244 (Eric)",
-      "reason": "not_activated",
-      "status": "Assigned"
     }
   ],
-  "exportAssetsWithNoFleetUnit": [
-    {
-      "assetId": "967",
-      "unit": "967",
-      "name": "967 (Nikola)",
-      "dispatchable": false,
-      "skipReason": "missing_trip_management",
-      "dispatcher": "Jerome"
-    }
-  ],
+  "exportAssetsWithNoFleetUnit": [],
   "assetIdLooksLikeUnitButMapsElsewhere": [
     {
       "assetId": "212",
@@ -1938,6 +1815,11 @@
       "assetId": "293",
       "mapsToUnit": "258",
       "name": "Frank Carr #258"
+    },
+    {
+      "assetId": "451",
+      "mapsToUnit": "693",
+      "name": "Lucian Cantus #693"
     },
     {
       "assetId": "522",
@@ -1965,9 +1847,9 @@
       "name": "Gerald Kalyesubula #272"
     },
     {
-      "assetId": "699",
-      "mapsToUnit": "240",
-      "name": "Eddy Ilunga #240"
+      "assetId": "698",
+      "mapsToUnit": "235",
+      "name": "Robert Yelm #235"
     },
     {
       "assetId": "712",
@@ -1983,6 +1865,11 @@
       "assetId": "748",
       "mapsToUnit": "280",
       "name": "Rodney Coleman #280"
+    },
+    {
+      "assetId": "767",
+      "mapsToUnit": "266",
+      "name": "Mirza Forto #266"
     },
     {
       "assetId": "769",
@@ -2025,16 +1912,6 @@
       "name": "Abraham Lanz #271076"
     },
     {
-      "assetId": "927",
-      "mapsToUnit": "264",
-      "name": "Leonard Washington #264"
-    },
-    {
-      "assetId": "934",
-      "mapsToUnit": "234",
-      "name": "Michael Mcginnis #234"
-    },
-    {
       "assetId": "939",
       "mapsToUnit": "260",
       "name": "Rahul Sood #260"
@@ -2042,7 +1919,7 @@
     {
       "assetId": "940",
       "mapsToUnit": "190",
-      "name": "Donovoan Martin #190"
+      "name": "Joseph Wimmer #190"
     },
     {
       "assetId": "941",
@@ -2050,24 +1927,9 @@
       "name": "Rashard Morgan #268"
     },
     {
-      "assetId": "942",
-      "mapsToUnit": "249",
-      "name": "James Meneilly #249"
-    },
-    {
       "assetId": "946",
       "mapsToUnit": "253",
       "name": "Maxwell Evariste #253"
-    },
-    {
-      "assetId": "947",
-      "mapsToUnit": "266",
-      "name": "Robert Ores #266"
-    },
-    {
-      "assetId": "958",
-      "mapsToUnit": "254",
-      "name": "Rakeem Norton #254"
     },
     {
       "assetId": "959",
@@ -2077,12 +1939,17 @@
     {
       "assetId": "965",
       "mapsToUnit": "259",
-      "name": "259 (Chris)"
+      "name": "Patrick Huggins #259"
     },
     {
-      "assetId": "981",
-      "mapsToUnit": "242",
-      "name": "Matthew Jackson #242"
+      "assetId": "967",
+      "mapsToUnit": "267",
+      "name": "Jerome Kincaid #267"
+    },
+    {
+      "assetId": "979",
+      "mapsToUnit": "249",
+      "name": "Morgan Mcgrew #249"
     },
     {
       "assetId": "983",
@@ -2105,16 +1972,6 @@
       "name": "Johny Stewart #189"
     },
     {
-      "assetId": "992",
-      "mapsToUnit": "193",
-      "name": "193 (Andre)"
-    },
-    {
-      "assetId": "993",
-      "mapsToUnit": "178",
-      "name": "Nicholas Cline #178"
-    },
-    {
       "assetId": "998",
       "mapsToUnit": "255",
       "name": "Kristopher Elias #255"
@@ -2135,9 +1992,9 @@
       "name": "Lyndon Smith #239"
     },
     {
-      "assetId": "1004",
-      "mapsToUnit": "251",
-      "name": "Lucky Britton #251"
+      "assetId": "1008",
+      "mapsToUnit": "199",
+      "name": "Chevarres Smith #199"
     },
     {
       "assetId": "1010",
@@ -2188,6 +2045,41 @@
       "assetId": "1024",
       "mapsToUnit": "250",
       "name": "Paul Gillet #250"
+    },
+    {
+      "assetId": "1031",
+      "mapsToUnit": "279",
+      "name": "Michael White #279"
+    },
+    {
+      "assetId": "1032",
+      "mapsToUnit": "269",
+      "name": "Correy Murchison #269"
+    },
+    {
+      "assetId": "1033",
+      "mapsToUnit": "254",
+      "name": "Craig Greene #254"
+    },
+    {
+      "assetId": "1034",
+      "mapsToUnit": "251",
+      "name": "Garry Speer #251"
+    },
+    {
+      "assetId": "1036",
+      "mapsToUnit": "242",
+      "name": "Jofhua Agenor #242"
+    },
+    {
+      "assetId": "1037",
+      "mapsToUnit": "248",
+      "name": "Richard Frank #248"
+    },
+    {
+      "assetId": "1040",
+      "mapsToUnit": "211",
+      "name": "Charles Robinson #211"
     }
   ]
 }

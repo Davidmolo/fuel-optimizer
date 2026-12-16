@@ -3,6 +3,7 @@ import {
   isOpenRoadExtConfigured,
   listOpenRoadExtActiveLoads,
   listOpenRoadExtAssignments,
+  listOpenRoadExtDriverRoutes,
   listOpenRoadExtDrivers,
   listOpenRoadExtTrucks,
   listOpenRoadExtUsers,
@@ -27,6 +28,7 @@ import {
   normalizeDriverName,
 } from "../utils/tms-normalize";
 import { linkFleetVehiclesToOpenRoad } from "./fleet-linking.service";
+import { pickOpenRoadAlkTripId } from "./openroad-alk-trip";
 
 function buildDriverDisplayName(driver: {
   first_name?: string;
@@ -341,6 +343,13 @@ export async function syncTmsActiveLoads() {
     },
   );
 
+  const alkTripSync = await syncOpenRoadAlkTripIds(
+    eligibleLoads.map((load) => ({
+      loadId: load.id,
+      primaryDriverId: getPrimaryDriverIdFromDestinations(load.destinations),
+    })),
+  );
+
   const loadsWithTruck = eligibleLoads.filter((load) => {
     const primaryDriverId = getPrimaryDriverIdFromDestinations(load.destinations);
     const openRoadAssignment = primaryDriverId ? assignmentByDriverId.get(primaryDriverId) : undefined;
@@ -358,7 +367,67 @@ export async function syncTmsActiveLoads() {
     excludedLoadCount: loads.length - eligibleLoads.length,
     loadsWithTruck,
     loadsSyncedAt: syncedAt.toISOString(),
+    ...alkTripSync,
   };
+}
+
+function driverRoutesUnavailable(error: unknown) {
+  if (!(error instanceof HttpError)) {
+    return false;
+  }
+  return error.statusCode === 403 || error.message.includes("unknown_field");
+}
+
+async function syncOpenRoadAlkTripIds(loads: Array<{ loadId: number; primaryDriverId?: number }>) {
+  if (loads.length === 0) {
+    return { loadsWithAlkTripId: 0 };
+  }
+
+  let routes;
+  try {
+    routes = await listOpenRoadExtDriverRoutes(loads.map((load) => load.loadId));
+  } catch (error) {
+    if (!driverRoutesUnavailable(error)) {
+      throw error;
+    }
+    const detail = error instanceof Error ? error.message : "driver routes unavailable";
+    console.warn(`OpenRoad driver routes were not applied: ${detail}`);
+    return { loadsWithAlkTripId: 0, driverRoutesSkipped: true };
+  }
+
+  const byLoad = new Map<number, typeof routes>();
+  for (const route of routes) {
+    const rows = byLoad.get(route.load_id) ?? [];
+    rows.push(route);
+    byLoad.set(route.load_id, rows);
+  }
+
+  let loadsWithAlkTripId = 0;
+  await TmsLoadModel.bulkWrite(
+    loads.map((load) => {
+      const alkTripId = pickOpenRoadAlkTripId(
+        (byLoad.get(load.loadId) ?? []).map((route) => ({
+          driverId: route.driver_id,
+          alkTripId: route.alk_trip_id,
+        })),
+        load.primaryDriverId,
+      );
+      if (alkTripId) {
+        loadsWithAlkTripId += 1;
+      }
+      return {
+        updateOne: {
+          filter: { openroadLoadId: load.loadId },
+          update: alkTripId
+            ? { $set: { openroadAlkTripId: alkTripId } }
+            : { $unset: { openroadAlkTripId: 1 } },
+        },
+      };
+    }),
+    { ordered: false },
+  );
+
+  return { loadsWithAlkTripId };
 }
 
 /** Store one OpenRoad load so a lab send does not wait for the 10-minute fleet sync. */

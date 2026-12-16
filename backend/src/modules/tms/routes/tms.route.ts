@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireAdmin } from "../../../middlewares/require-admin";
 import { attachRequestUserIfPresent } from "../../../middlewares/require-authenticated-user";
 import {
   attachFuelStopController,
@@ -17,6 +18,7 @@ import {
   syncTmsController,
   syncTmsFleetController,
   syncTmsLoadsController,
+  syncTrimbleTripStatusController,
   updateInProgressFuelStopController,
 } from "../controllers/tms.controller";
 import {
@@ -38,6 +40,7 @@ tmsRouter.use(attachRequestUserIfPresent);
 tmsRouter.post("/sync", syncTmsController);
 tmsRouter.post("/sync/fleet", syncTmsFleetController);
 tmsRouter.post("/sync/loads", syncTmsLoadsController);
+tmsRouter.post("/sync/trimble-trip-status", requireAdmin, syncTrimbleTripStatusController);
 tmsRouter.get("/loads/active", validateListActiveLoads, listActiveLoadsController);
 tmsRouter.get("/loads/active/:loadId", validateGetActiveLoad, getActiveLoadController);
 tmsRouter.post("/loads/:loadId/trimble-trip", validatePlanTrimbleTrip, planTrimbleTripController);

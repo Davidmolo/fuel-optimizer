@@ -73,6 +73,16 @@ export async function syncTmsLoadsController(_req: Request, res: Response) {
   });
 }
 
+export async function syncTrimbleTripStatusController(_req: Request, res: Response) {
+  const result = await runManualJob("trimble.trip-status");
+
+  return res.status(200).json({
+    success: true,
+    message: "Trimble fuel-stop arrival statuses refreshed",
+    data: result,
+  });
+}
+
 export async function listActiveLoadsController(req: Request, res: Response) {
   const truckUnit = typeof req.query.truckUnit === "string" ? req.query.truckUnit : undefined;
   const data = await listActiveLoads({ truckUnit, actor: actorFromRequest(req) });

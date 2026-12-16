@@ -34,9 +34,10 @@ export const JOB_DEFINITIONS: JobDefinition[] = [
   {
     id: "openroad.loads",
     name: "Open Road active loads",
-    description: "Active loads and remaining stops that form the fuel-plan corridor.",
-    cron: "2,12,22,32,42,52 * * * *",
-    cadenceLabel: "Every 10 minutes",
+    description:
+      "Active loads and remaining stops that form the fuel-plan corridor. 2-minute trial — watch Data sync for OpenRoad rate-limit errors.",
+    cron: "*/2 * * * *",
+    cadenceLabel: "Every 2 minutes",
     timeoutMs: 120_000,
     priority: 90,
     scheduled: true,

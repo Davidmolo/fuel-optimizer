@@ -93,6 +93,8 @@ export type TmsLoadDocument = {
   destinationCity?: string;
   destinationStateCode?: string;
   isActive: boolean;
+  /** Last CoPilot trip OpenRoad planned for this load's primary driver. Replaced on each sync. */
+  openroadAlkTripId?: string;
   /** Fuel Optimizer–owned Trip Management trip. Never used to overwrite OpenRoad/CoPilot business trips. */
   trimbleTrip?: TmsLoadTrimbleTripDocument;
   syncedAt?: Date;
@@ -199,6 +201,7 @@ const tmsLoadSchema = new Schema<TmsLoadDocument>(
     destinationCity: { type: String, trim: true },
     destinationStateCode: { type: String, trim: true },
     isActive: { type: Boolean, default: true, index: true },
+    openroadAlkTripId: { type: String, trim: true },
     trimbleTrip: { type: trimbleTripSchema },
     syncedAt: { type: Date },
   },

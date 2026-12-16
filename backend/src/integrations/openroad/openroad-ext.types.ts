@@ -49,6 +49,14 @@ export type OpenRoadExtDestination = {
   time_out?: string | null;
 };
 
+/** One planned driver leg. `alk_trip_id` is the last CoPilot trip for that leg. */
+export type OpenRoadExtDriverRoute = {
+  id: number;
+  load_id: number;
+  driver_id?: number | null;
+  alk_trip_id?: number | null;
+};
+
 export type OpenRoadExtLoad = {
   id: number;
   status: string;

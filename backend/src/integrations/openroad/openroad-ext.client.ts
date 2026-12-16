@@ -22,6 +22,7 @@ import type {
   OpenRoadExtAssignment,
   OpenRoadExtDestination,
   OpenRoadExtDriver,
+  OpenRoadExtDriverRoute,
   OpenRoadExtEnvelope,
   OpenRoadExtEquipmentSummary,
   OpenRoadExtLoad,
@@ -30,6 +31,7 @@ import type {
 } from "./openroad-ext.types";
 
 const EXT_PAGE_SIZE = 100;
+const DRIVER_ROUTE_LOAD_CHUNK = 40;
 const DEFAULT_EXT_MAX_ATTEMPTS = 3;
 const EXT_RETRY_BASE_DELAY_MS = 500;
 const EXT_RETRY_MAX_DELAY_MS = 30_000;
@@ -390,6 +392,26 @@ export async function listOpenRoadExtActiveLoads() {
   );
 
   return loads.map(mapOpenRoadExtLoad);
+}
+
+/** Last CoPilot trip planned for each driver leg of the given loads. */
+export async function listOpenRoadExtDriverRoutes(loadIds: number[]) {
+  const routes: OpenRoadExtDriverRoute[] = [];
+  for (let index = 0; index < loadIds.length; index += DRIVER_ROUTE_LOAD_CHUNK) {
+    const chunk = loadIds.slice(index, index + DRIVER_ROUTE_LOAD_CHUNK);
+    const page = await fetchAllOpenRoadExtPages<OpenRoadExtDriverRoute>((pageNumber) =>
+      openRoadExtRequest<OpenRoadExtDriverRoute[]>({
+        path: "/driver_routes",
+        query: {
+          page: pageNumber,
+          per_page: EXT_PAGE_SIZE,
+          load_id: chunk,
+        },
+      }),
+    );
+    routes.push(...page);
+  }
+  return routes;
 }
 
 /** One load, including destinations. 404 means it is not visible to this account. */
