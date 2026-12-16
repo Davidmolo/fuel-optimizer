@@ -6,7 +6,7 @@ export const text = {
     tab: "Fuel prices",
     title: "Fuel prices",
     description:
-      "Upload the daily Excel file from Love's, Pilot, or UT322. The file updates the diesel price for every station in it.",
+      "Love's, UT322, and Sapp Bros prices update from the pricing inbox email. Pilot still needs a manual file upload when the email is link-only. You can also upload Excel sheets here.",
     fileLabel: "Price file",
     upload: "Update prices",
     uploading: "Updating prices...",
@@ -32,5 +32,13 @@ export const text = {
     dropZoneFormats: ".xls or .xlsx",
     invalidFileType: "Choose a .xls or .xlsx price file.",
     removeFile: "Remove",
+    inboxTitle: "Inbox imports",
+    inboxEmpty: "No pricing emails have been processed yet.",
+    inboxStatus: "Result",
+    inboxProcessed: "Processed",
+    inboxImported: "Imported",
+    inboxSkipped: "Skipped",
+    inboxFailed: "Failed",
+    inboxNoAttachment: "No Excel file",
   },
 };

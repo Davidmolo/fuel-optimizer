@@ -6,6 +6,8 @@ import { ensureContractSeed } from "./modules/contract/services/contract-bootstr
 import { syncMerchantContractsFromStations } from "./modules/contract/services/contract-merchant-sync.service";
 import { startTablet999AutomationWatcher, stopTablet999AutomationWatcher } from "./modules/copilot-lab/copilot-lab-automation.watcher";
 import { startJobScheduler, stopJobScheduler } from "./modules/jobs/jobs.service";
+import { isPriceInboxWatcherEnabled } from "./modules/station/services/price-inbox.service";
+import { startPriceInboxWatcher, stopPriceInboxWatcher } from "./modules/station/services/price-inbox.watcher";
 
 async function bootstrap() {
   try {
@@ -17,11 +19,15 @@ async function bootstrap() {
       console.log(`Server listening on port ${env.PORT}`);
       startJobScheduler();
       startTablet999AutomationWatcher();
+      if (isPriceInboxWatcherEnabled(env.SYNC_SCHEDULER_ENABLED)) {
+        startPriceInboxWatcher();
+      }
     });
 
     const shutdown = async (signal: string) => {
       console.log(`Received ${signal}, shutting down`);
       stopTablet999AutomationWatcher();
+      await stopPriceInboxWatcher();
       await stopJobScheduler();
       server.close(() => {
         process.exit(0);

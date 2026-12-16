@@ -1,7 +1,7 @@
 import { model, Schema } from "mongoose";
 import type { RelayAccount } from "../../../integrations/relay";
 
-export const PARTNER_PRICE_PARTNERS = ["loves", "pilot", "ut322"] as const;
+export const PARTNER_PRICE_PARTNERS = ["loves", "pilot", "ut322", "sapp_bros"] as const;
 export type PartnerPricePartner = (typeof PARTNER_PRICE_PARTNERS)[number];
 
 export type FuelStationDocument = {

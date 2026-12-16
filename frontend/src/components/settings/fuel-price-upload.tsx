@@ -5,7 +5,7 @@ import Alert from "@/components/common/alert";
 import Button from "@/components/common/button";
 import FuelPriceUploadModal from "@/components/settings/fuel-price-upload-modal";
 import Spinner from "@/components/common/spinner";
-import type { FuelPriceImport } from "@/components/settings/types";
+import type { FuelPriceImport, FuelPriceInboxEvent, FuelPriceLatestResponse } from "@/components/settings/types";
 import { text } from "@/constants/text";
 import { formatAppDate } from "@/lib/app-time";
 import { apiRequest, apiUpload } from "@/lib/api";
@@ -13,6 +13,7 @@ import { apiRequest, apiUpload } from "@/lib/api";
 export default function FuelPriceUpload() {
   const copy = text.fuelPrices;
   const [imports, setImports] = useState<FuelPriceImport[]>([]);
+  const [inboxEvents, setInboxEvents] = useState<FuelPriceInboxEvent[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -27,7 +28,7 @@ export default function FuelPriceUpload() {
 
   async function loadImports() {
     setLoading(true);
-    const result = await apiRequest<{ items: FuelPriceImport[] }>("/api/v1/stations/prices/latest");
+    const result = await apiRequest<FuelPriceLatestResponse>("/api/v1/stations/prices/latest");
     setLoading(false);
 
     if (!result.success || !result.data) {
@@ -37,6 +38,20 @@ export default function FuelPriceUpload() {
     }
 
     setImports(result.data.items);
+    setInboxEvents(result.data.inboxEvents ?? []);
+  }
+
+  function inboxStatusLabel(event: FuelPriceInboxEvent) {
+    if (event.status === "imported") {
+      return copy.inboxImported;
+    }
+    if (event.status === "skipped") {
+      return copy.inboxSkipped;
+    }
+    if (event.status === "no_attachment") {
+      return copy.inboxNoAttachment;
+    }
+    return copy.inboxFailed;
   }
 
   function closeUploadModal() {
@@ -121,6 +136,42 @@ export default function FuelPriceUpload() {
               </table>
             </div>
           ) : null}
+          <div className="space-y-2 pt-4">
+            <h2 className="text-base font-semibold tracking-tight text-foreground">{copy.inboxTitle}</h2>
+            {inboxEvents.length === 0 ? <Alert>{copy.inboxEmpty}</Alert> : null}
+            {inboxEvents.length > 0 ? (
+              <div className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-surface-muted text-xs font-medium tracking-wide text-muted uppercase">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">{copy.fileLabel}</th>
+                      <th className="px-4 py-3 font-medium">{copy.inboxStatus}</th>
+                      <th className="px-4 py-3 font-medium">{copy.inboxProcessed}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inboxEvents.map((event) => (
+                      <tr key={`${event.messageId}:${event.fileName}`} className="border-t border-border">
+                        <td className="px-4 py-3 text-foreground">
+                          <div>{event.fileName}</div>
+                          {event.errorMessage ? (
+                            <p className="mt-1 text-xs text-muted">{event.errorMessage}</p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3 text-foreground">
+                          {inboxStatusLabel(event)}
+                          {event.status === "imported" && event.effectiveOn
+                            ? ` · ${copy.effective} ${formatAppDate(event.effectiveOn)} · ${event.stationCount ?? 0} ${copy.stations}`
+                            : ""}
+                        </td>
+                        <td className="px-4 py-3 text-foreground">{formatAppDate(event.processedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
       <FuelPriceUploadModal

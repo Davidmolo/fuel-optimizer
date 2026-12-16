@@ -71,6 +71,11 @@ const envSchema = z.object({
   SYNC_SCHEDULER_ENABLED: z.enum(["true", "false"]).optional(),
   SYNC_SCHEDULER_MAX_CONCURRENCY: z.coerce.number().int().positive().default(1),
   SYNC_SCHEDULER_STARTUP_DELAY_MS: z.coerce.number().int().nonnegative().default(45_000),
+  PRICE_INBOX_HOST: z.string().trim().min(1).default("imap.gmail.com"),
+  PRICE_INBOX_USER: z.string().trim().min(1).optional(),
+  PRICE_INBOX_PASSWORD: z.string().min(1).optional(),
+  PRICE_INBOX_SUBJECT: z.string().trim().min(1).optional(),
+  PRICE_INBOX_FORWARD_TO: z.string().trim().email().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

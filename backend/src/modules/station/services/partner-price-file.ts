@@ -38,6 +38,7 @@ const PARTNER_LABELS: Record<PartnerPricePartner, string> = {
   loves: "Love's",
   pilot: "Pilot",
   ut322: "UT322",
+  sapp_bros: "Sapp Bros",
 };
 
 const NAME_STOP_WORDS = new Set([

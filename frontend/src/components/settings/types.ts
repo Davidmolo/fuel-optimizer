@@ -1,5 +1,5 @@
 export type FuelPriceImport = {
-  partner: "loves" | "pilot" | "ut322";
+  partner: "loves" | "pilot" | "ut322" | "sapp_bros";
   partnerLabel: string;
   fileName: string;
   effectiveOn: string;
@@ -10,6 +10,24 @@ export type FuelPriceImport = {
   rejectedCount: number;
   missingLocationCount: number;
   uploadedAt: string;
+};
+
+export type FuelPriceInboxEvent = {
+  messageId: string;
+  fileName: string;
+  subject: string;
+  status: "imported" | "skipped" | "failed" | "no_attachment";
+  partner?: FuelPriceImport["partner"];
+  effectiveOn?: string;
+  stationCount?: number;
+  errorMessage?: string;
+  emailReceivedAt?: string;
+  processedAt: string;
+};
+
+export type FuelPriceLatestResponse = {
+  items: FuelPriceImport[];
+  inboxEvents: FuelPriceInboxEvent[];
 };
 
 export type FuelPriceUploadModalProps = {

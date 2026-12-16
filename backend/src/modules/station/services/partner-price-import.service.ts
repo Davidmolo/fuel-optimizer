@@ -15,6 +15,18 @@ const DIESEL_FUEL_DESCRIPTION = "ULSD";
 
 export async function importPartnerPriceFile(input: { fileName: string; buffer: Buffer }) {
   const parsed = parsePartnerPriceFile(input.fileName, input.buffer);
+  return importParsedPartnerPrices({ ...parsed, fileName: input.fileName });
+}
+
+export async function importParsedPartnerPrices(
+  parsed: {
+    partner: PartnerPricePartner;
+    effectiveOn: string;
+    rows: import("./partner-price-file").PartnerPriceRow[];
+    rejectedCount: number;
+    fileName: string;
+  },
+) {
   const previous = await PartnerPriceImportModel.findOne({ partner: parsed.partner })
     .sort({ effectiveOn: -1, uploadedAt: -1 })
     .lean();
@@ -113,7 +125,7 @@ export async function importPartnerPriceFile(input: { fileName: string; buffer: 
   const uploadedAt = new Date();
   const record = await PartnerPriceImportModel.create({
     partner: parsed.partner,
-    fileName: input.fileName,
+    fileName: parsed.fileName,
     effectiveOn: parsed.effectiveOn,
     stationCount: parsed.rows.length,
     createdCount,

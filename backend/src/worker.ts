@@ -2,6 +2,8 @@ import { connectDatabase } from "./config/database";
 import { env } from "./config/env";
 import { startTablet999AutomationWatcher, stopTablet999AutomationWatcher } from "./modules/copilot-lab/copilot-lab-automation.watcher";
 import { startJobScheduler, stopJobScheduler } from "./modules/jobs/jobs.service";
+import { isPriceInboxWatcherEnabled } from "./modules/station/services/price-inbox.service";
+import { startPriceInboxWatcher, stopPriceInboxWatcher } from "./modules/station/services/price-inbox.watcher";
 
 async function bootstrap() {
   try {
@@ -12,11 +14,15 @@ async function bootstrap() {
     await connectDatabase();
     startJobScheduler();
     startTablet999AutomationWatcher();
+    if (isPriceInboxWatcherEnabled(env.SYNC_SCHEDULER_ENABLED)) {
+      startPriceInboxWatcher();
+    }
     console.log("Fuel optimizer worker started");
 
     const shutdown = async (signal: string) => {
       console.log(`Received ${signal}, shutting down worker`);
       stopTablet999AutomationWatcher();
+      await stopPriceInboxWatcher();
       await stopJobScheduler();
       process.exit(0);
     };

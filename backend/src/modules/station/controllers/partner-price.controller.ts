@@ -5,6 +5,7 @@ import {
   importPartnerPriceFile,
   listLatestPartnerPriceImports,
 } from "../services/partner-price-import.service";
+import { listRecentPriceInboxEvents } from "../services/price-inbox.service";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -45,11 +46,17 @@ export async function importPartnerPriceFileController(req: Request, res: Respon
 }
 
 export async function latestPartnerPriceImportsController(_req: Request, res: Response) {
-  const data = await listLatestPartnerPriceImports();
+  const [data, inbox] = await Promise.all([
+    listLatestPartnerPriceImports(),
+    listRecentPriceInboxEvents(),
+  ]);
 
   return res.status(200).json({
     success: true,
     message: "Fuel price uploads",
-    data,
+    data: {
+      ...data,
+      inboxEvents: inbox,
+    },
   });
 }
