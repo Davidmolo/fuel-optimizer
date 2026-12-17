@@ -164,6 +164,47 @@ export function tripSearchHasMore(input: {
   return "more";
 }
 
+/** Trips whose Trimble name is this OpenRoad load id. Live and finished rows can share the name. */
+export async function searchTripsByName(name: string): Promise<TripManagementTripResponse[]> {
+  const tripName = name.trim();
+  if (!tripName) {
+    return [];
+  }
+
+  const trips: TripManagementTripResponse[] = [];
+  for (let pageNumber = 1; ; pageNumber += 1) {
+    const query = new URLSearchParams({
+      name: tripName,
+      pageNumber: String(pageNumber),
+      pageSize: String(TRIP_SEARCH_PAGE_SIZE),
+    });
+    const body = await tripManagementFetch<TripManagementTripSearchResponse | TripManagementTripResponse[]>(
+      `/trips/search?${query.toString()}`,
+    );
+    const page = Array.isArray(body) ? body : (body.data ?? []);
+    trips.push(...page);
+
+    const decision = tripSearchHasMore({
+      pageLength: page.length,
+      pageSize: TRIP_SEARCH_PAGE_SIZE,
+      fetched: trips.length,
+      totalCount: Array.isArray(body) ? undefined : body.totalCount,
+      maxTrips: TRIP_SEARCH_MAX_TRIPS,
+    });
+    if (decision === "done") {
+      break;
+    }
+    if (decision === "incomplete") {
+      throw new HttpError(
+        `CoPilot trip search for name ${tripName} stopped after ${trips.length} trips, so this load was not treated as unopened.`,
+        502,
+      );
+    }
+  }
+
+  return trips;
+}
+
 /** All Trip Management trips currently assigned to one CoPilot Vehicle ID. */
 export async function searchTripsByDriverId(tspDriverId: string): Promise<TripManagementTripResponse[]> {
   const driverId = tspDriverId.trim();

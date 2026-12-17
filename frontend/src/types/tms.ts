@@ -106,6 +106,8 @@ export type TripContextLinkage = {
   hasFleetVehicle: boolean;
   hasTelemetry: boolean;
   isReadyForRecommendation: boolean;
+  /** Live CoPilot trip whose name is this OpenRoad load id. */
+  hasMatchedCopilotTrip: boolean;
 };
 
 export type CopilotSendInfo = {

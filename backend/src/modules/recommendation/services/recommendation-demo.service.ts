@@ -121,6 +121,7 @@ export function buildDemoTripContext(tripContext: TripContextView, fuelPercent: 
       hasFleetVehicle: true,
       hasTelemetry: true,
       isReadyForRecommendation: Boolean(tripContext.load.originCity && tripContext.load.destinationCity),
+      hasMatchedCopilotTrip: false,
     },
   };
 }

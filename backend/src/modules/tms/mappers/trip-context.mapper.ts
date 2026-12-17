@@ -113,6 +113,7 @@ export type TripContextView = {
     hasFleetVehicle: boolean;
     hasTelemetry: boolean;
     isReadyForRecommendation: boolean;
+    hasMatchedCopilotTrip: boolean;
   };
   copilot?: CopilotSendView;
 };

@@ -16,6 +16,7 @@ import { apiRequest } from "@/lib/api";
 import { formatAppDateTime } from "@/lib/app-time";
 import { cn } from "@/lib/utils";
 import type { InspectedMapStation } from "@/lib/trip-route-map-markers";
+import { loadIsReadyToSend } from "@/lib/trip-linkage-status";
 import {
   EMPTY_TMS_LOAD_FILTERS,
   normalizeLoadFilters,
@@ -192,23 +193,15 @@ export default function TmsPage() {
   }, [recommendation, recommendationMatchesSelection]);
 
   const trips = useMemo(() => data?.items ?? [], [data]);
-  const summary = data?.summary;
 
   const matchesReadinessAndSearch = useCallback(
     (trip: TripContext) => {
-      if (loadFilter === "truck" && !trip.linkage.hasTruckAssignment) {
+      const ready = loadIsReadyToSend(trip);
+      if (loadFilter === "ready" && !ready) {
         return false;
       }
 
-      if (loadFilter === "telemetry" && !trip.linkage.hasTelemetry) {
-        return false;
-      }
-
-      if (loadFilter === "ready" && !trip.linkage.isReadyForRecommendation) {
-        return false;
-      }
-
-      if (loadFilter === "attention" && trip.linkage.isReadyForRecommendation) {
+      if (loadFilter === "attention" && ready) {
         return false;
       }
 
@@ -273,9 +266,9 @@ export default function TmsPage() {
     >
       <div className="flex min-h-0 flex-1 flex-col gap-2 lg:overflow-hidden">
         <div className="flex shrink-0 flex-col gap-2 lg:flex-row lg:items-center">
-          {summary ? (
+          {data ? (
             <TmsSummaryCards
-              summary={summary}
+              trips={trips}
               activeFilter={loadFilter}
               onFilterChange={setLoadFilter}
               className="min-w-0 flex-1"

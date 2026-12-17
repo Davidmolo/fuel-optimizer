@@ -10,6 +10,8 @@ import {
   type FleetScopeActor,
 } from "../../fleet/services/dispatcher-fleet-scope";
 import { getSamsaraTelemetryStaleMs } from "../../../integrations/samsara";
+import { isTripManagementConfigured, searchTripsByName } from "../../../integrations/trip-management";
+import { pickTripByLoadId, toTabletTripCandidate, type TabletTripCandidate } from "./tablet-trip-match";
 import { TmsAssignmentModel } from "../models/tms-assignment.model";
 import { TmsDriverModel } from "../models/tms-driver.model";
 import { TmsLoadModel } from "../models/tms-load.model";
@@ -25,6 +27,58 @@ type ListActiveLoadsOptions = {
   truckUnit?: string;
   actor?: FleetScopeActor | null;
 };
+
+const NAME_MATCH_CACHE_MS = 60_000;
+const nameMatchCache = new Map<number, { at: number; matched: boolean }>();
+
+/** Load ids whose one live CoPilot trip is named with that OpenRoad load id. */
+async function loadIdsWithCopilotNameMatch(loadIds: number[]) {
+  const matched = new Set<number>();
+  if (!isTripManagementConfigured()) {
+    return matched;
+  }
+
+  const pending: number[] = [];
+  for (const loadId of new Set(loadIds)) {
+    const cached = nameMatchCache.get(loadId);
+    if (cached && Date.now() - cached.at < NAME_MATCH_CACHE_MS) {
+      if (cached.matched) {
+        matched.add(loadId);
+      }
+      continue;
+    }
+    pending.push(loadId);
+  }
+
+  for (let index = 0; index < pending.length; index += 6) {
+    await Promise.all(
+      pending.slice(index, index + 6).map(async (loadId) => {
+        try {
+          const trips = await searchTripsByName(String(loadId));
+          const candidates: TabletTripCandidate[] = [];
+          const seen = new Set<string>();
+          for (const trip of trips) {
+            const candidate = toTabletTripCandidate(trip);
+            if (!candidate || seen.has(candidate.alkTripId)) {
+              continue;
+            }
+            seen.add(candidate.alkTripId);
+            candidates.push(candidate);
+          }
+          const isMatch = pickTripByLoadId(candidates, loadId).ok;
+          nameMatchCache.set(loadId, { at: Date.now(), matched: isMatch });
+          if (isMatch) {
+            matched.add(loadId);
+          }
+        } catch {
+          // A failed name search is not a confirmed match.
+        }
+      }),
+    );
+  }
+
+  return matched;
+}
 
 function buildActiveLoadLookupFilter(identifier: string) {
   const numericId = Number(identifier);
@@ -252,6 +306,10 @@ async function buildTripContextForLoad(loadId: string): Promise<TripContextView>
   const hasTelemetry = Boolean(
     vehicle?.gps?.freshness === "live" && vehicle?.fuel?.freshness === "live",
   );
+  const hasRoute = Boolean(load.originCity && load.destinationCity);
+  const matched = hasDriver && hasTruckAssignment && hasFleetVehicle && hasTelemetry && hasRoute
+    ? await loadIdsWithCopilotNameMatch([load.openroadLoadId])
+    : new Set<number>();
 
   return {
     load: loadView,
@@ -262,12 +320,8 @@ async function buildTripContextForLoad(loadId: string): Promise<TripContextView>
       hasTruckAssignment,
       hasFleetVehicle,
       hasTelemetry,
-      isReadyForRecommendation:
-        hasDriver &&
-        hasTruckAssignment &&
-        hasFleetVehicle &&
-        hasTelemetry &&
-        Boolean(load.originCity && load.destinationCity),
+      isReadyForRecommendation: hasDriver && hasTruckAssignment && hasFleetVehicle && hasTelemetry && hasRoute,
+      hasMatchedCopilotTrip: matched.has(load.openroadLoadId),
     },
     copilot: buildCopilotSendView({
       fleetVehicle,
@@ -429,6 +483,7 @@ export async function listTripContexts(actor?: FleetScopeActor | null) {
           hasFleetVehicle &&
           hasTelemetry &&
           Boolean(load.originCity && load.destinationCity),
+        hasMatchedCopilotTrip: false,
       },
       copilot: buildCopilotSendView({
         fleetVehicle,
@@ -440,6 +495,13 @@ export async function listTripContexts(actor?: FleetScopeActor | null) {
       }),
     };
   });
+
+  const matched = await loadIdsWithCopilotNameMatch(
+    items.filter((item) => item.linkage.isReadyForRecommendation).map((item) => item.load.openroadLoadId),
+  );
+  for (const item of items) {
+    item.linkage.hasMatchedCopilotTrip = matched.has(item.load.openroadLoadId);
+  }
 
   return {
     summary: {

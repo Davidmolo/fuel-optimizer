@@ -18,6 +18,7 @@ export {
   normalizeTripStatus,
   planTrip,
   searchTripsByDriverId,
+  searchTripsByName,
 } from "./trip-management.client";
 export {
   DEFAULT_ROUTING_PROFILE_NAME,

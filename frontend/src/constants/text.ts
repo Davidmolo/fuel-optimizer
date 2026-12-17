@@ -1,4 +1,21 @@
 export const text = {
+  tms: {
+    filters: {
+      all: "All",
+      ready: "Ready to send",
+      attention: "Needs attention",
+      allHint: "Every active OpenRoad load",
+      readyHint:
+        "Driver, truck, live GPS, live fuel, origin, destination, and a CoPilot trip named with this load id",
+      attentionHint: "Missing something that has to be fixed before fuel can be sent",
+    },
+    copilot: {
+      onTablet: "On CoPilot for this load",
+      trip: "Trip",
+      notYet: "Not on CoPilot yet",
+      sendHint: "Fuel stops go on the CoPilot trip named with this load. The driver has to open it from OpenRoad first.",
+    },
+  },
   settings: {
     subtitle: "Manage recommendations, fuel prices, data sync, accounts, and the CoPilot lab",
   },

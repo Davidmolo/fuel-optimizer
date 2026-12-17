@@ -1,29 +1,33 @@
+import { text } from "@/constants/text";
+import { loadIsReadyToSend } from "@/lib/trip-linkage-status";
 import { cn } from "@/lib/utils";
-import type { TripContextListResponse } from "@/types/tms";
+import type { TripContext } from "@/types/tms";
 
-export type TmsLoadFilter = "all" | "truck" | "telemetry" | "ready" | "attention";
+export type TmsLoadFilter = "all" | "ready" | "attention";
 
 type TmsSummaryCardsProps = {
-  summary: TripContextListResponse["summary"];
+  trips: TripContext[];
   activeFilter: TmsLoadFilter;
   onFilterChange: (filter: TmsLoadFilter) => void;
   className?: string;
 };
 
 export default function TmsSummaryCards({
-  summary,
+  trips,
   activeFilter,
   onFilterChange,
   className,
 }: TmsSummaryCardsProps) {
-  const attentionCount = Math.max(summary.totalActiveLoads - summary.readyForRecommendationCount, 0);
-
+  const readyCount = trips.filter(loadIsReadyToSend).length;
   const chips: Array<{ id: TmsLoadFilter; label: string; value: number; hint: string }> = [
-    { id: "all", label: "All loads", value: summary.totalActiveLoads, hint: "Every active Open Road load" },
-    { id: "truck", label: "With truck", value: summary.loadsWithTruck, hint: "Driver assignment resolved" },
-    { id: "telemetry", label: "Live telemetry", value: summary.withTelemetryCount, hint: "Samsara GPS or fuel is live" },
-    { id: "ready", label: "Ready", value: summary.readyForRecommendationCount, hint: "Route + truck + telemetry" },
-    { id: "attention", label: "Needs attention", value: attentionCount, hint: "Missing truck, GPS, or fuel" },
+    { id: "all", label: text.tms.filters.all, value: trips.length, hint: text.tms.filters.allHint },
+    { id: "ready", label: text.tms.filters.ready, value: readyCount, hint: text.tms.filters.readyHint },
+    {
+      id: "attention",
+      label: text.tms.filters.attention,
+      value: trips.length - readyCount,
+      hint: text.tms.filters.attentionHint,
+    },
   ];
 
   return (

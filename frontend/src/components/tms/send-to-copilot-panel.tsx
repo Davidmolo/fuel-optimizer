@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Alert from "@/components/common/alert";
 import Button from "@/components/common/button";
+import { text } from "@/constants/text";
 import { apiRequest } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { CopilotSendInfo, TripContext } from "@/types/tms";
@@ -88,7 +89,11 @@ export default function SendToCopilotPanel({ trip, onSent }: SendToCopilotPanelP
         <div className="min-w-0">
           <p className="section-label">CoPilot</p>
           <p className="mt-1 text-sm font-semibold text-foreground">
-            {trimble?.tripStatus ? `Trip ${trimble.tripStatus}` : "Not on CoPilot yet"}
+            {trip.linkage.hasMatchedCopilotTrip
+              ? text.tms.copilot.onTablet
+              : trimble?.tripStatus
+                ? `${text.tms.copilot.trip} ${trimble.tripStatus}`
+                : text.tms.copilot.notYet}
           </p>
           {trimble?.tspDriverId ? (
             <p className="mt-0.5 truncate text-xs text-muted">Tablet {trimble.tspDriverId}</p>
@@ -155,8 +160,7 @@ export default function SendToCopilotPanel({ trip, onSent }: SendToCopilotPanelP
           {sending ? "Sending…" : alreadySent ? "Resend to CoPilot" : "Send to CoPilot"}
         </Button>
         <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
-          If this load is already on the driver’s tablet, updates the fuel stops on that trip. Otherwise plans a new
-          trip, inserts the fuel stops, and sends it.
+          {text.tms.copilot.sendHint}
         </p>
       </div>
     </div>

@@ -41,6 +41,19 @@ export function hasLiveFuel(trip: TripContext) {
   return Boolean(trip.vehicle?.fuel && trip.vehicle.fuel.freshness === "live");
 }
 
+/** Fuel can go on the tablet only when every step from the load to the named CoPilot trip is present. */
+export function loadIsReadyToSend(trip: TripContext) {
+  return (
+    trip.linkage.hasDriver &&
+    trip.linkage.hasTruckAssignment &&
+    trip.linkage.hasFleetVehicle &&
+    hasLiveGps(trip) &&
+    hasLiveFuel(trip) &&
+    Boolean(trip.load.originCity && trip.load.destinationCity) &&
+    trip.linkage.hasMatchedCopilotTrip
+  );
+}
+
 export function hasPartialTelemetry(trip: TripContext) {
   const gpsLive = hasLiveGps(trip);
   const fuelLive = hasLiveFuel(trip);
