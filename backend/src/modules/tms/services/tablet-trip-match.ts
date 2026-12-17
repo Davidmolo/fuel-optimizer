@@ -1,21 +1,10 @@
 import {
-  isFuelOptimizerTmsTripId,
   normalizeTripStatus,
   type TripManagementStopResponse,
   type TripManagementTripResponse,
 } from "../../../integrations/trip-management";
-import { haversineDistanceMiles, type GeoPoint } from "../../../utils/geo";
-
-/** Pickup and delivery must each sit within this distance of a stop on the tablet trip. */
-export const TABLET_TRIP_MATCH_MILES = 2;
 
 const ACTIVE_TABLET_STATUSES = ["InProgress", "Dispatched", "ReceivedByClient"] as const;
-
-const ACTIVE_STATUS_RANK: Record<(typeof ACTIVE_TABLET_STATUSES)[number], number> = {
-  InProgress: 0,
-  Dispatched: 1,
-  ReceivedByClient: 2,
-};
 
 export type TabletTripStop = {
   lat: number;
@@ -29,16 +18,34 @@ export type TabletTripCandidate = {
   tmsTripId: string | null;
   tripStatus: string;
   tspDriverId: string | null;
+  /** OpenRoad load id, stored by Trimble as the CoPilot trip name. */
+  name: string | null;
+  /** Trimble leaves this empty. The load id is on `name`, not here. */
+  externalOrderIds: string[];
   stops: TabletTripStop[];
 };
 
-export type LoadStopPoint = {
-  lat?: number | null;
-  lng?: number | null;
-};
+export type LoadTripMatch =
+  | { ok: true; trip: TabletTripCandidate }
+  | { ok: false; reason: "not_opened" }
+  | { ok: false; reason: "opened_in_copilot"; alkTripIds: string[] }
+  | { ok: false; reason: "multiple"; alkTripIds: string[] }
+  | { ok: false; reason: "not_live"; trips: Array<{ alkTripId: string; tripStatus: string }> };
+
+export function tripNameMatchesLoadId(name: string | null | undefined, loadId: string | number) {
+  return (name?.trim() || "") === String(loadId);
+}
 
 export function isActiveTabletTripStatus(tripStatus: string) {
   return (ACTIVE_TABLET_STATUSES as readonly string[]).includes(tripStatus);
+}
+
+function externalOrderIdsOf(trip: TripManagementTripResponse) {
+  const value = (trip as { externalOrderIds?: unknown }).externalOrderIds;
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.map((item) => String(item));
 }
 
 export function toTabletTripCandidate(trip: TripManagementTripResponse): TabletTripCandidate | null {
@@ -51,6 +58,8 @@ export function toTabletTripCandidate(trip: TripManagementTripResponse): TabletT
     tmsTripId: trip.tmsTripId?.trim() || null,
     tripStatus: normalizeTripStatus(trip.tripStatus),
     tspDriverId: trip.tspDriverId?.trim() || null,
+    name: trip.name?.trim() || null,
+    externalOrderIds: externalOrderIdsOf(trip),
     stops: stopsFromTripResponse(trip.stops),
   };
 }
@@ -73,166 +82,49 @@ export function stopsFromTripResponse(stops: TripManagementStopResponse[] | unde
   return mapped;
 }
 
-function geocodedLoadEnds(destinations: LoadStopPoint[]): { pickup: GeoPoint; delivery: GeoPoint } | null {
-  const points: GeoPoint[] = [];
-  for (const destination of destinations) {
-    if (typeof destination.lat !== "number" || typeof destination.lng !== "number") {
-      continue;
-    }
-    if (!Number.isFinite(destination.lat) || !Number.isFinite(destination.lng)) {
-      continue;
-    }
-    points.push({ lat: destination.lat, lng: destination.lng });
-  }
-
-  const pickup = points[0];
-  const delivery = points[points.length - 1];
-  if (!pickup || !delivery || points.length < 2) {
-    return null;
-  }
-
-  return { pickup, delivery };
-}
-
-function nearestStopMiles(point: GeoPoint, stops: TabletTripStop[]) {
-  let nearest = Number.POSITIVE_INFINITY;
-  for (const stop of stops) {
-    const distance = haversineDistanceMiles(point, { lat: stop.lat, lng: stop.lon });
-    if (distance < nearest) {
-      nearest = distance;
-    }
-  }
-  return nearest;
-}
-
-/** True when this load's pickup and delivery both sit on the tablet trip, regardless of stop type. */
-export function tripMatchesLoad(
-  destinations: LoadStopPoint[],
-  stops: TabletTripStop[],
-  maxMiles = TABLET_TRIP_MATCH_MILES,
-) {
-  const ends = geocodedLoadEnds(destinations);
-  if (!ends || stops.length === 0) {
-    return false;
-  }
-
-  return (
-    nearestStopMiles(ends.pickup, stops) <= maxMiles && nearestStopMiles(ends.delivery, stops) <= maxMiles
-  );
-}
-
-function matchDistance(destinations: LoadStopPoint[], stops: TabletTripStop[]) {
-  const ends = geocodedLoadEnds(destinations);
-  if (!ends) {
-    return Number.POSITIVE_INFINITY;
-  }
-  return nearestStopMiles(ends.pickup, stops) + nearestStopMiles(ends.delivery, stops);
-}
-
 /**
- * Active trip on this tablet whose stops match the load.
- * InProgress wins over Dispatched and ReceivedByClient. Planned trips are ignored.
+ * Live CoPilot trip whose name is this OpenRoad load id.
+ * One live trip is used when an older finished trip still has the same name.
+ * Two live trips with that name are not a match.
+ * A live trip with a blank name was started inside CoPilot.
  */
-export function pickActiveTabletTrip(
-  candidates: TabletTripCandidate[],
-  destinations: LoadStopPoint[],
-): TabletTripCandidate | null {
-  const matches = candidates.filter(
-    (candidate) => isActiveTabletTripStatus(candidate.tripStatus) && tripMatchesLoad(destinations, candidate.stops),
+export function pickTripByLoadId(candidates: TabletTripCandidate[], loadId: string | number): LoadTripMatch {
+  const named = candidates.filter((candidate) => tripNameMatchesLoadId(candidate.name, loadId));
+  const live = named.filter((candidate) => isActiveTabletTripStatus(candidate.tripStatus));
+
+  if (live.length === 1) {
+    return { ok: true, trip: live[0]! };
+  }
+  if (live.length > 1) {
+    return { ok: false, reason: "multiple", alkTripIds: live.map((candidate) => candidate.alkTripId) };
+  }
+  if (named.length > 0) {
+    return {
+      ok: false,
+      reason: "not_live",
+      trips: named.map((candidate) => ({ alkTripId: candidate.alkTripId, tripStatus: candidate.tripStatus })),
+    };
+  }
+  const openedInCopilot = candidates.filter(
+    (candidate) => isActiveTabletTripStatus(candidate.tripStatus) && !candidate.name?.trim(),
   );
-
-  matches.sort((left, right) => {
-    const leftRank = ACTIVE_STATUS_RANK[left.tripStatus as keyof typeof ACTIVE_STATUS_RANK] ?? 99;
-    const rightRank = ACTIVE_STATUS_RANK[right.tripStatus as keyof typeof ACTIVE_STATUS_RANK] ?? 99;
-    if (leftRank !== rightRank) {
-      return leftRank - rightRank;
-    }
-    return matchDistance(destinations, left.stops) - matchDistance(destinations, right.stops);
-  });
-
-  return matches[0] ?? null;
+  if (openedInCopilot.length > 0) {
+    return { ok: false, reason: "opened_in_copilot", alkTripIds: openedInCopilot.map((candidate) => candidate.alkTripId) };
+  }
+  return { ok: false, reason: "not_opened" };
 }
 
-export function resolveCopilotSendPlan(match: TabletTripCandidate | null):
-  | { action: "update-existing"; alkTripId: string }
-  | { action: "create-new" } {
-  if (match) {
-    return { action: "update-existing", alkTripId: match.alkTripId };
+export function loadTripMatchMessage(loadId: string | number, match: Exclude<LoadTripMatch, { ok: true }>) {
+  if (match.reason === "multiple") {
+    return `More than one live CoPilot trip is named ${loadId} (${match.alkTripIds.join(", ")}). Fuel stops were not changed.`;
   }
-  return { action: "create-new" };
+  if (match.reason === "not_live") {
+    const described = match.trips.map((trip) => `${trip.alkTripId} is ${trip.tripStatus}`).join(", ");
+    return `The CoPilot trip for load ${loadId} is no longer live (${described}). Open the load again with Open in CoPilot. Fuel stops were not changed.`;
+  }
+  if (match.reason === "opened_in_copilot") {
+    return `CoPilot trip ${match.alkTripIds.join(", ")} is on the tablet with no load id. The driver started it in CoPilot instead of Open in CoPilot, so fuel stops were not changed.`;
+  }
+  return `Load ${loadId} has no CoPilot trip yet. The driver needs OpenRoad Driver 3.8.1 or later and CoPilot 10.28.2.142 or later, and must tap Open in CoPilot.`;
 }
 
-export type OwnedTripUpdateCandidate = {
-  alkTripId?: string | null;
-  tmsTripId?: string | null;
-  tripStatus?: string | null;
-};
-
-export type InProgressFuelUpdateTarget =
-  | { action: "update"; alkTripId: string }
-  | { action: "confirm-owned"; alkTripId: string }
-  | { action: "refuse"; reason: string };
-
-const CONFIRMABLE_OWNED_STATUSES = new Set(["Dispatched", "InProgress", "ReceivedByClient"]);
-
-/**
- * Fuel-stop updates go to the trip the tablet is already driving.
- * A stored status is not enough to edit a trip. Search must find it, or a live
- * Trimble read must still show that trip active and on this load.
- * A Planned Fuel Optimizer copy is never edited in its place, and no second trip is created.
- */
-export function resolveInProgressFuelUpdateTarget(input: {
-  activeTabletTrip: Pick<TabletTripCandidate, "alkTripId"> | null;
-  ownedTrip?: OwnedTripUpdateCandidate | null;
-}): InProgressFuelUpdateTarget {
-  if (input.activeTabletTrip) {
-    return { action: "update", alkTripId: input.activeTabletTrip.alkTripId };
-  }
-
-  const owned = input.ownedTrip;
-  const alkTripId = owned?.alkTripId?.trim() ?? "";
-  const tripStatus = owned?.tripStatus ?? "";
-  if (alkTripId && CONFIRMABLE_OWNED_STATUSES.has(tripStatus)) {
-    return { action: "confirm-owned", alkTripId };
-  }
-
-  if (alkTripId && isFuelOptimizerTmsTripId(owned?.tmsTripId) && tripStatus === "Planned") {
-    return {
-      action: "refuse",
-      reason:
-        "The Fuel Optimizer trip is still Planned and the tablet is not driving it, so fuel stops were not changed and a second trip was not created.",
-    };
-  }
-
-  return {
-    action: "refuse",
-    reason:
-      "No in-progress trip for this load is on the tablet, so fuel stops were not changed and a second trip was not created.",
-  };
-}
-
-export type OwnedTripConfirmation = { action: "confirmed" } | { action: "refuse"; reason: string };
-
-/** Live Trimble read of a stored trip. Edit it only while it is active and still this load. */
-export function confirmOwnedTripForFuelUpdate(input: {
-  tripStatus: string;
-  stops: TabletTripStop[];
-  destinations: LoadStopPoint[];
-}): OwnedTripConfirmation {
-  if (!isActiveTabletTripStatus(input.tripStatus)) {
-    return {
-      action: "refuse",
-      reason: `The stored trip is ${input.tripStatus}, so fuel stops were not changed and a second trip was not created.`,
-    };
-  }
-
-  if (!tripMatchesLoad(input.destinations, input.stops)) {
-    return {
-      action: "refuse",
-      reason:
-        "The stored trip is not the route on this load, so fuel stops were not changed and a second trip was not created.",
-    };
-  }
-
-  return { action: "confirmed" };
-}

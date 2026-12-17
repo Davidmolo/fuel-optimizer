@@ -1,179 +1,145 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  confirmOwnedTripForFuelUpdate,
-  pickActiveTabletTrip,
-  resolveCopilotSendPlan,
-  resolveInProgressFuelUpdateTarget,
-  tripMatchesLoad,
+  loadTripMatchMessage,
+  pickTripByLoadId,
+  tripNameMatchesLoadId,
   type TabletTripCandidate,
 } from "./tablet-trip-match";
 
 const godfrey = { lat: 38.955, lng: -90.186 };
 const pioneer = { lat: 41.657, lng: -84.552 };
-const loadStops = [
-  { lat: godfrey.lat, lng: godfrey.lng },
-  { lat: pioneer.lat, lng: pioneer.lng },
-];
 
-function candidate(overrides: Partial<TabletTripCandidate> & Pick<TabletTripCandidate, "alkTripId" | "tripStatus">): TabletTripCandidate {
+function candidate(
+  overrides: Partial<TabletTripCandidate> & Pick<TabletTripCandidate, "alkTripId" | "tripStatus">,
+): TabletTripCandidate {
   return {
     tmsTripId: null,
-    tspDriverId: "1013",
+    tspDriverId: "946",
+    name: null,
+    externalOrderIds: [],
     stops: [
-      { lat: godfrey.lat, lon: godfrey.lng, stopType: "Work", label: "IMC Outdoor Living" },
+      { lat: godfrey.lat, lon: godfrey.lng, stopType: "Work", label: "PCA" },
       { lat: pioneer.lat, lon: pioneer.lng, stopType: "Work", label: "Menards" },
     ],
     ...overrides,
   };
 }
 
-describe("tablet trip matching", () => {
-  it("matches an Open Road trip by pickup and delivery location, not stop type", () => {
-    const trip = candidate({ alkTripId: "331397433", tripStatus: "InProgress", tmsTripId: "9910c581_1" });
-    assert.equal(tripMatchesLoad(loadStops, trip.stops), true);
-    assert.equal(pickActiveTabletTrip([trip], loadStops)?.alkTripId, "331397433");
+describe("pickTripByLoadId", () => {
+  it("links the live trip whose name is the OpenRoad load id", () => {
+    const trip = candidate({ alkTripId: "339923641", tripStatus: "InProgress", name: "2502980" });
+    const match = pickTripByLoadId([trip], 2502980);
+    assert.equal(match.ok, true);
+    if (match.ok) {
+      assert.equal(match.trip.alkTripId, "339923641");
+    }
   });
 
-  it("ignores a planned copy when the tablet is already in this load", () => {
-    const planned = candidate({
-      alkTripId: "331401996",
-      tripStatus: "Planned",
-      tmsTripId: "fo-2353614-1792100873818",
+  it("treats a blank live trip as started inside CoPilot", () => {
+    const trip = candidate({ alkTripId: "339940706", tripStatus: "InProgress", name: null });
+    assert.deepEqual(pickTripByLoadId([trip], 2498065), {
+      ok: false,
+      reason: "opened_in_copilot",
+      alkTripIds: ["339940706"],
     });
-    const live = candidate({ alkTripId: "331397433", tripStatus: "InProgress", tmsTripId: "9910c581_1" });
-
-    assert.equal(pickActiveTabletTrip([planned, live], loadStops)?.alkTripId, "331397433");
   });
 
-  it("prefers the in-progress trip over a dispatched one", () => {
-    const dispatched = candidate({ alkTripId: "1", tripStatus: "Dispatched" });
-    const inProgress = candidate({ alkTripId: "2", tripStatus: "InProgress" });
-    assert.equal(pickActiveTabletTrip([dispatched, inProgress], loadStops)?.alkTripId, "2");
+  it("uses the new live trip when an older trip with the same name is finished", () => {
+    const stale = candidate({ alkTripId: "339885239", tripStatus: "Canceled", name: "2502980" });
+    const live = candidate({ alkTripId: "339923641", tripStatus: "InProgress", name: "2502980" });
+    const match = pickTripByLoadId([stale, live], "2502980");
+    assert.equal(match.ok, true);
+    if (match.ok) {
+      assert.equal(match.trip.alkTripId, "339923641");
+    }
   });
 
-  it("does not match a trip for a different load", () => {
-    const other = candidate({
-      alkTripId: "9",
+  it("does not pick when two live trips share the load id", () => {
+    const first = candidate({ alkTripId: "339923641", tripStatus: "InProgress", name: "2502980" });
+    const second = candidate({ alkTripId: "339853642", tripStatus: "Dispatched", name: "2502980" });
+    assert.deepEqual(pickTripByLoadId([first, second], 2502980), {
+      ok: false,
+      reason: "multiple",
+      alkTripIds: ["339923641", "339853642"],
+    });
+  });
+
+  it("matches on the trip name when externalOrderIds is empty", () => {
+    const trip = candidate({
+      alkTripId: "339853642",
       tripStatus: "InProgress",
-      stops: [
-        { lat: 32.78, lon: -96.8, stopType: "Work" },
-        { lat: 39.74, lon: -104.99, stopType: "Work" },
-      ],
+      name: "2502254",
+      externalOrderIds: [],
     });
-    assert.equal(tripMatchesLoad(loadStops, other.stops), false);
-    assert.equal(pickActiveTabletTrip([other], loadStops), null);
+    const match = pickTripByLoadId([trip], 2502254);
+    assert.equal(match.ok, true);
+    if (match.ok) {
+      assert.deepEqual(match.trip.externalOrderIds, []);
+      assert.equal(match.trip.name, "2502254");
+    }
   });
 
-  it("matches a Fuel Optimizer trip once that trip is on the tablet", () => {
-    const owned = candidate({
-      alkTripId: "50",
-      tripStatus: "ReceivedByClient",
-      tmsTripId: "fo-2353614",
-      stops: [
-        { lat: godfrey.lat + 0.01, lon: godfrey.lng, stopType: "Origin" },
-        { lat: pioneer.lat, lon: pioneer.lng + 0.01, stopType: "Destination" },
-      ],
+  it("does not match a nearby route whose name is a different load", () => {
+    const nearby = candidate({ alkTripId: "339711937", tripStatus: "InProgress", name: "2496851" });
+    assert.deepEqual(pickTripByLoadId([nearby], 2502980), { ok: false, reason: "not_opened" });
+  });
+
+  it("does not match a company load number", () => {
+    const trip = candidate({ alkTripId: "339923641", tripStatus: "InProgress", name: "2612-00610" });
+    assert.deepEqual(pickTripByLoadId([trip], 2502980), { ok: false, reason: "not_opened" });
+  });
+
+  it("reports a finished trip that still carries the load id", () => {
+    const finished = candidate({ alkTripId: "339885239", tripStatus: "Completed", name: "2502980" });
+    assert.deepEqual(pickTripByLoadId([finished], 2502980), {
+      ok: false,
+      reason: "not_live",
+      trips: [{ alkTripId: "339885239", tripStatus: "Completed" }],
     });
-    assert.equal(pickActiveTabletTrip([owned], loadStops)?.tmsTripId, "fo-2353614");
+  });
+
+  it("says a blank live trip was started in CoPilot", () => {
+    const trip = candidate({ alkTripId: "339940706", tripStatus: "InProgress", name: "" });
+    const match = pickTripByLoadId([trip], 2498065);
+    assert.equal(match.ok, false);
+    if (!match.ok) {
+      assert.equal(match.reason, "opened_in_copilot");
+      const message = loadTripMatchMessage(2498065, match);
+      assert.equal(message.includes("339940706"), true);
+      assert.equal(message.includes("3.8.1"), false);
+    }
+  });
+
+  it("tells a driver with no trip to open the load from the app", () => {
+    const match = pickTripByLoadId([], 2502980);
+    assert.equal(match.ok, false);
+    if (!match.ok) {
+      const message = loadTripMatchMessage(2502980, match);
+      assert.equal(message.includes("Open in CoPilot"), true);
+      assert.equal(match.reason, "not_opened");
+    }
+  });
+
+  it("names both trip ids when two live trips share the load id", () => {
+    const first = candidate({ alkTripId: "339923641", tripStatus: "InProgress", name: "2502980" });
+    const second = candidate({ alkTripId: "339853642", tripStatus: "Dispatched", name: "2502980" });
+    const match = pickTripByLoadId([first, second], 2502980);
+    assert.equal(match.ok, false);
+    if (match.ok || match.reason !== "multiple") {
+      throw new Error("expected two live trips to be refused");
+    }
+    const message = loadTripMatchMessage(2502980, match);
+    assert.equal(message.includes("339923641"), true);
+    assert.equal(message.includes("339853642"), true);
   });
 });
 
-describe("in-progress fuel update target", () => {
-  it("updates the Open Road trip the tablet is already driving", () => {
-    const target = resolveInProgressFuelUpdateTarget({
-      activeTabletTrip: { alkTripId: "331397433" },
-      ownedTrip: { alkTripId: "331401983", tmsTripId: "fo-2353614", tripStatus: "Planned" },
-    });
-    assert.deepEqual(target, { action: "update", alkTripId: "331397433" });
-  });
-
-  it("asks for a live check when search misses a stored in-progress or received trip", () => {
-    assert.deepEqual(
-      resolveInProgressFuelUpdateTarget({
-        activeTabletTrip: null,
-        ownedTrip: { alkTripId: "50", tmsTripId: "fo-2353614", tripStatus: "InProgress" },
-      }),
-      { action: "confirm-owned", alkTripId: "50" },
-    );
-    assert.deepEqual(
-      resolveInProgressFuelUpdateTarget({
-        activeTabletTrip: null,
-        ownedTrip: { alkTripId: "51", tmsTripId: "9910c581_1", tripStatus: "ReceivedByClient" },
-      }),
-      { action: "confirm-owned", alkTripId: "51" },
-    );
-  });
-
-  it("confirms a stored trip only while Trimble still shows it active on this load", () => {
-    assert.deepEqual(
-      confirmOwnedTripForFuelUpdate({
-        tripStatus: "InProgress",
-        stops: [
-          { lat: godfrey.lat, lon: godfrey.lng },
-          { lat: pioneer.lat, lon: pioneer.lng },
-        ],
-        destinations: loadStops,
-      }),
-      { action: "confirmed" },
-    );
-    assert.equal(
-      confirmOwnedTripForFuelUpdate({
-        tripStatus: "ReceivedByClient",
-        stops: [
-          { lat: godfrey.lat, lon: godfrey.lng },
-          { lat: pioneer.lat, lon: pioneer.lng },
-        ],
-        destinations: loadStops,
-      }).action,
-      "confirmed",
-    );
-    assert.equal(
-      confirmOwnedTripForFuelUpdate({
-        tripStatus: "Completed",
-        stops: [
-          { lat: godfrey.lat, lon: godfrey.lng },
-          { lat: pioneer.lat, lon: pioneer.lng },
-        ],
-        destinations: loadStops,
-      }).action,
-      "refuse",
-    );
-    assert.equal(
-      confirmOwnedTripForFuelUpdate({
-        tripStatus: "InProgress",
-        stops: [
-          { lat: 32.78, lon: -96.8 },
-          { lat: 39.74, lon: -104.99 },
-        ],
-        destinations: loadStops,
-      }).action,
-      "refuse",
-    );
-  });
-
-  it("does not edit a Planned copy or create a second trip", () => {
-    const target = resolveInProgressFuelUpdateTarget({
-      activeTabletTrip: null,
-      ownedTrip: { alkTripId: "331401983", tmsTripId: "fo-2353614", tripStatus: "Planned" },
-    });
-    assert.equal(target.action, "refuse");
-  });
-
-  it("refuses when the driver has no active trip for this load", () => {
-    const target = resolveInProgressFuelUpdateTarget({ activeTabletTrip: null, ownedTrip: null });
-    assert.equal(target.action, "refuse");
-  });
-});
-
-describe("send branch", () => {
-  it("updates the matched tablet trip and creates a trip only when nothing is active", () => {
-    const match = candidate({ alkTripId: "331397433", tripStatus: "InProgress" });
-    assert.deepEqual(resolveCopilotSendPlan(match), {
-      action: "update-existing",
-      alkTripId: "331397433",
-    });
-    assert.deepEqual(resolveCopilotSendPlan(null), { action: "create-new" });
-    assert.deepEqual(resolveCopilotSendPlan(pickActiveTabletTrip([], loadStops)), { action: "create-new" });
+describe("trip name", () => {
+  it("matches the OpenRoad load id and rejects the company load number", () => {
+    assert.equal(tripNameMatchesLoadId("2502980", 2502980), true);
+    assert.equal(tripNameMatchesLoadId(" 2502980 ", 2502980), true);
+    assert.equal(tripNameMatchesLoadId("2612-00610", 2502980), false);
+    assert.equal(tripNameMatchesLoadId("", 2502980), false);
   });
 });

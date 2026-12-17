@@ -141,8 +141,28 @@ export function trimbleModifyRejection(body: unknown): string | null {
   return message || "Trimble did not apply the trip update.";
 }
 
-const TRIP_SEARCH_PAGE_SIZE = 10;
-const TRIP_SEARCH_MAX_PAGES = 20;
+const TRIP_SEARCH_PAGE_SIZE = 50;
+export const TRIP_SEARCH_MAX_TRIPS = 2000;
+
+/** Full page with trips still unread past the safety cap. Callers must not treat that as "no trip". */
+export function tripSearchHasMore(input: {
+  pageLength: number;
+  pageSize: number;
+  fetched: number;
+  totalCount?: number;
+  maxTrips: number;
+}): "done" | "more" | "incomplete" {
+  if (input.pageLength < input.pageSize) {
+    return "done";
+  }
+  if (typeof input.totalCount === "number" && input.fetched >= input.totalCount) {
+    return "done";
+  }
+  if (input.fetched >= input.maxTrips) {
+    return "incomplete";
+  }
+  return "more";
+}
 
 /** All Trip Management trips currently assigned to one CoPilot Vehicle ID. */
 export async function searchTripsByDriverId(tspDriverId: string): Promise<TripManagementTripResponse[]> {
@@ -153,7 +173,7 @@ export async function searchTripsByDriverId(tspDriverId: string): Promise<TripMa
 
   const trips: TripManagementTripResponse[] = [];
 
-  for (let pageNumber = 1; pageNumber <= TRIP_SEARCH_MAX_PAGES; pageNumber += 1) {
+  for (let pageNumber = 1; ; pageNumber += 1) {
     const query = new URLSearchParams({
       tspDriverId: driverId,
       pageNumber: String(pageNumber),
@@ -166,11 +186,21 @@ export async function searchTripsByDriverId(tspDriverId: string): Promise<TripMa
     trips.push(...page);
 
     const totalCount = Array.isArray(body) ? undefined : body.totalCount;
-    if (page.length < TRIP_SEARCH_PAGE_SIZE) {
+    const decision = tripSearchHasMore({
+      pageLength: page.length,
+      pageSize: TRIP_SEARCH_PAGE_SIZE,
+      fetched: trips.length,
+      totalCount,
+      maxTrips: TRIP_SEARCH_MAX_TRIPS,
+    });
+    if (decision === "done") {
       break;
     }
-    if (typeof totalCount === "number" && trips.length >= totalCount) {
-      break;
+    if (decision === "incomplete") {
+      throw new HttpError(
+        `CoPilot trip search for tablet ${driverId} stopped after ${trips.length} trips, so this load was not treated as unopened.`,
+        502,
+      );
     }
   }
 

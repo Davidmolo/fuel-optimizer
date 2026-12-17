@@ -6,7 +6,11 @@
  * Env: API_BASE, ADMIN_EMAIL, ONLY (comma job ids, e.g. relay.transactions)
  */
 
+import http from "node:http";
+import https from "node:https";
+
 const API_BASE = (process.env.API_BASE || "http://localhost:5000/api/v1").replace(/\/$/, "");
+const HTTP_TIMEOUT_MS = 15 * 60 * 1000;
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "maaz@azfsllc.com").trim().toLowerCase();
 const ONLY = process.env.ONLY
   ? new Set(process.env.ONLY.split(",").map((id) => id.trim()))
@@ -39,12 +43,44 @@ function headers(admin) {
   return h;
 }
 
+function httpRequest(url, options) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const lib = parsed.protocol === "https:" ? https : http;
+    const body = options.body ?? "";
+    const req = lib.request(
+      {
+        protocol: parsed.protocol,
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === "https:" ? 443 : 80),
+        path: `${parsed.pathname}${parsed.search}`,
+        method: options.method,
+        headers: { ...options.headers, "Content-Length": Buffer.byteLength(body) },
+      },
+      (res) => {
+        let text = "";
+        res.on("data", (chunk) => {
+          text += chunk;
+        });
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, text }));
+      },
+    );
+    req.setTimeout(HTTP_TIMEOUT_MS, () => req.destroy(new Error("HTTP request timed out")));
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
 async function runJob(trigger) {
   const url = `${API_BASE}${trigger.path}`;
   const started = Date.now();
   process.stdout.write(`▶ ${trigger.id} (${trigger.name})… `);
-  const response = await fetch(url, { method: trigger.method, headers: headers(trigger.admin), body: "{}" });
-  const text = await response.text();
+  const response = await httpRequest(url, {
+    method: trigger.method,
+    headers: headers(trigger.admin),
+    body: "{}",
+  });
+  const text = response.text;
   let json;
   try {
     json = JSON.parse(text);
@@ -52,7 +88,7 @@ async function runJob(trigger) {
     json = { success: false, message: text.slice(0, 200) };
   }
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
-  if (!response.ok || !json.success) {
+  if (response.status < 200 || response.status >= 300 || !json.success) {
     console.log(`FAIL (${elapsed}s) ${response.status} ${json.message || text.slice(0, 120)}`);
     return false;
   }

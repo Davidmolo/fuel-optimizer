@@ -14,7 +14,6 @@ import {
   searchTripsByDriverId,
   type TripManagementStopInput,
   type TripManagementStopResponse,
-  type TripManagementTripResponse,
 } from "../../../integrations/trip-management";
 import type { RelayAccount } from "../../../integrations/relay";
 import { HttpError } from "../../../utils/http-error";
@@ -48,15 +47,14 @@ import {
   mergeFuelStopStatusFromTripResponse,
 } from "./fuel-stop-status";
 import { mapLoadDestinationsToTripStops } from "./map-load-to-trip-stops";
-import { openRoadAlkTripIsLive } from "./openroad-alk-trip";
 import {
-  confirmOwnedTripForFuelUpdate,
   isActiveTabletTripStatus,
-  pickActiveTabletTrip,
-  resolveCopilotSendPlan,
-  resolveInProgressFuelUpdateTarget,
+  loadTripMatchMessage,
+  pickTripByLoadId,
   stopsFromTripResponse,
   toTabletTripCandidate,
+  tripNameMatchesLoadId,
+  type LoadTripMatch,
   type TabletTripCandidate,
 } from "./tablet-trip-match";
 
@@ -465,14 +463,26 @@ export async function planTrimbleTripForLoad(
   const existingAlkTripId = load.trimbleTrip?.alkTripId;
   const existingTmsTripId = load.trimbleTrip?.tmsTripId;
 
-  if (existingAlkTripId && !options.force) {
-    if (existingTmsTripId && !isFuelOptimizerTmsTripId(existingTmsTripId)) {
+  if (existingAlkTripId && existingTmsTripId && !isFuelOptimizerTmsTripId(existingTmsTripId)) {
+    const snapshot = await refreshTripSnapshot(existingAlkTripId);
+    if (!tripNameMatchesLoadId(snapshot.trip.name, load.openroadLoadId)) {
       throw new HttpError(
-        `Load ${load.openroadLoadId} is linked to a non-Fuel-Optimizer Trimble trip (${existingTmsTripId}). Refusing to reuse or overwrite it.`,
+        `Stored CoPilot trip ${existingAlkTripId} is not named with load ${load.openroadLoadId}, so a second trip was not created.`,
         409,
       );
     }
+    return toTrimbleTripView(load, {
+      routePathCoordinateCount: snapshot.routePathCoordinateCount,
+      tripUrl: snapshot.tripUrl,
+      reusedExisting: true,
+      tripStatus: snapshot.tripStatus,
+      tspDriverId: snapshot.tspDriverId,
+      tripDistanceMiles: snapshot.tripDistanceMiles,
+      tripDurationMinutes: snapshot.tripDurationMinutes,
+    });
+  }
 
+  if (existingAlkTripId && !options.force) {
     const snapshot = await refreshTripSnapshot(existingAlkTripId);
 
     if (!isTripDriverUnassigned(snapshot.tspDriverId)) {
@@ -803,8 +813,6 @@ export async function modifyTrimbleTripForLoad(
     throw new HttpError("Load not found", 404);
   }
 
-  assertOwnFuelOptimizerTrip(load);
-
   const alkTripId = load.trimbleTrip?.alkTripId;
   if (!alkTripId) {
     throw new HttpError(
@@ -818,6 +826,15 @@ export async function modifyTrimbleTripForLoad(
   }
 
   const before = await refreshTripSnapshot(alkTripId);
+  if (
+    !isFuelOptimizerTmsTripId(load.trimbleTrip?.tmsTripId) &&
+    !tripNameMatchesLoadId(before.trip.name, load.openroadLoadId)
+  ) {
+    throw new HttpError(
+      `CoPilot trip ${alkTripId} is not named with load ${load.openroadLoadId}, so it was not changed.`,
+      409,
+    );
+  }
   if (before.tripStatus === "Completed" || before.tripStatus === "Canceled") {
     throw new HttpError(
       `Trimble trip ${alkTripId} is ${before.tripStatus} and cannot be modified.`,
@@ -889,14 +906,21 @@ export async function attachFuelStopToTrimbleTripForLoad(
     throw new HttpError("Load not found", 404);
   }
 
-  assertOwnFuelOptimizerTrip(load);
-
   const alkTripId = load.trimbleTrip?.alkTripId;
   if (!alkTripId) {
     throw new HttpError("Plan trip did not persist an alkTripId", 502);
   }
 
   const snapshotBefore = await refreshTripSnapshot(alkTripId);
+  if (
+    !isFuelOptimizerTmsTripId(load.trimbleTrip?.tmsTripId) &&
+    !tripNameMatchesLoadId(snapshotBefore.trip.name, load.openroadLoadId)
+  ) {
+    throw new HttpError(
+      `CoPilot trip ${alkTripId} is not named with load ${load.openroadLoadId}, so a fuel stop was not attached.`,
+      409,
+    );
+  }
   if (snapshotBefore.tripStatus === "Completed" || snapshotBefore.tripStatus === "Canceled") {
     throw new HttpError(
       `Trimble trip ${alkTripId} is ${snapshotBefore.tripStatus} and cannot receive a fuel stop.`,
@@ -971,63 +995,31 @@ export async function attachFuelStopToTrimbleTripForLoad(
   };
 }
 
-function unwrapTripResponse(body: TripManagementTripResponse & { data?: TripManagementTripResponse }) {
-  if (body.data && body.alkTripId == null && !Array.isArray(body.data)) {
-    return body.data;
-  }
-  return body;
-}
-
-async function findOpenRoadTabletTrip(load: TmsLoadDocument): Promise<TabletTripCandidate | null> {
-  const alkTripId = load.openroadAlkTripId?.trim();
-  if (!alkTripId) {
-    return null;
-  }
-
-  try {
-    const full = unwrapTripResponse(await getTripByAlkTripId(alkTripId));
-    const candidate = toTabletTripCandidate(full);
-    if (!candidate || !openRoadAlkTripIsLive(candidate.tripStatus)) {
-      return null;
-    }
-    return candidate;
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : "Trimble read failed";
-    console.warn(`OpenRoad alk trip ${alkTripId} was not used: ${detail}`);
-    return null;
-  }
+function tripMatchError(loadId: number, match: Exclude<LoadTripMatch, { ok: true }>) {
+  return new HttpError(loadTripMatchMessage(loadId, match), 409);
 }
 
 async function findActiveTabletTripForLoad(
   load: TmsLoadDocument,
   tspDriverId: string,
-): Promise<TabletTripCandidate | null> {
-  const fromOpenRoad = await findOpenRoadTabletTrip(load);
-  if (fromOpenRoad) {
-    return fromOpenRoad;
-  }
-
+): Promise<TabletTripCandidate> {
   const trips = await searchTripsByDriverId(tspDriverId);
   const candidates: TabletTripCandidate[] = [];
-
+  const seen = new Set<string>();
   for (const trip of trips) {
-    let candidate = toTabletTripCandidate(trip);
-    if (!candidate || !isActiveTabletTripStatus(candidate.tripStatus)) {
+    const candidate = toTabletTripCandidate(trip);
+    if (!candidate || seen.has(candidate.alkTripId)) {
       continue;
     }
-
-    if (candidate.stops.length < 2) {
-      const full = unwrapTripResponse(await getTripByAlkTripId(candidate.alkTripId));
-      candidate = toTabletTripCandidate(full) ?? candidate;
-      if (!isActiveTabletTripStatus(candidate.tripStatus)) {
-        continue;
-      }
-    }
-
+    seen.add(candidate.alkTripId);
     candidates.push(candidate);
   }
 
-  return pickActiveTabletTrip(candidates, load.destinations);
+  const match = pickTripByLoadId(candidates, load.openroadLoadId);
+  if (!match.ok) {
+    throw tripMatchError(load.openroadLoadId, match);
+  }
+  return match.trip;
 }
 
 async function updateFuelStopsOnTabletTrip(
@@ -1036,6 +1028,12 @@ async function updateFuelStopsOnTabletTrip(
   options: { customerSlug?: string; relayAccount?: RelayAccount },
 ): Promise<TrimbleTripWithFuelView> {
   const snapshotBefore = await refreshTripSnapshot(match.alkTripId);
+  if (!tripNameMatchesLoadId(snapshotBefore.trip.name, load.openroadLoadId)) {
+    throw new HttpError(
+      `CoPilot trip ${match.alkTripId} is not named with load ${load.openroadLoadId}, so fuel stops were not changed.`,
+      409,
+    );
+  }
   if (!isActiveTabletTripStatus(snapshotBefore.tripStatus)) {
     throw new HttpError(
       `Tablet trip ${match.alkTripId} is ${snapshotBefore.tripStatus}, so fuel stops were not changed and a second trip was not created.`,
@@ -1132,9 +1130,8 @@ async function updateFuelStopsOnTabletTrip(
 }
 
 /**
- * Send to CoPilot. Updates fuel stops on the trip already running on the tablet
- * when that trip is this load. Creates a new trip only when the tablet has none.
- * A failed update does not create a second trip.
+ * Send to CoPilot. Updates the live trip whose name is this OpenRoad load id.
+ * Does not create a second trip when the driver has not opened the load from the app.
  */
 export async function sendToCopilotForLoad(
   loadId: string,
@@ -1174,26 +1171,7 @@ export async function sendToCopilotForLoad(
   await assertProductionDispatchAllowed(load, tspDriverId, { allowTestTablet: false });
 
   const match = await findActiveTabletTripForLoad(load, tspDriverId);
-  const sendPlan = resolveCopilotSendPlan(match);
-
-  if (sendPlan.action === "update-existing" && match) {
-    return updateFuelStopsOnTabletTrip(load, match, options);
-  }
-
-  if (load.trimbleTrip?.tmsTripId && !isFuelOptimizerTmsTripId(load.trimbleTrip.tmsTripId)) {
-    throw new HttpError(
-      `Tablet trip ${load.trimbleTrip.tmsTripId} is not active for this load, so fuel stops were not changed and a second trip was not created.`,
-      409,
-    );
-  }
-
-  return dispatchTrimbleTripWithFuelStopForLoad(loadId, {
-    allowTestTablet: false,
-    useReplanDispatch: true,
-    customerSlug: options.customerSlug,
-    relayAccount: options.relayAccount,
-    actor: options.actor,
-  });
+  return updateFuelStopsOnTabletTrip(load, match, options);
 }
 
 export async function dispatchTrimbleTripWithFuelStopForLoad(
@@ -1215,6 +1193,25 @@ export async function dispatchTrimbleTripWithFuelStopForLoad(
     throw new HttpError("Load not found", 404);
   }
   await assertActorCanSendLoad(loadForScope, options.actor);
+
+  if (
+    loadForScope.trimbleTrip?.tmsTripId &&
+    !isFuelOptimizerTmsTripId(loadForScope.trimbleTrip.tmsTripId)
+  ) {
+    const tspDriverId =
+      options.tspDriverId?.trim() || (await resolveTspDriverIdFromLoad(loadForScope)) || "";
+    if (!tspDriverId) {
+      throw new HttpError(
+        "No tspDriverId resolved for this load's truck (FleetVehicle.trimbleAssetId missing).",
+        409,
+      );
+    }
+    await assertProductionDispatchAllowed(loadForScope, tspDriverId, {
+      allowTestTablet: options.allowTestTablet,
+    });
+    const match = await findActiveTabletTripForLoad(loadForScope, tspDriverId);
+    return updateFuelStopsOnTabletTrip(loadForScope, match, options);
+  }
 
   const attached = await attachFuelStopToTrimbleTripForLoad(loadId, {
     customerSlug: options.customerSlug,
@@ -1378,8 +1375,8 @@ function trimbleResponseStopsToRecords(stops: TripManagementStopResponse[] | und
 }
 
 /**
- * Replace open fuel stops on the trip the driver is already driving.
- * Prefers the active tablet trip, including an Open Road trip. Does not create a second trip.
+ * Replace open fuel stops on the live CoPilot trip named with this load id.
+ * Does not create a second trip.
  */
 export async function updateFuelStopOnInProgressTripForLoad(
   loadId: string,
@@ -1401,43 +1398,14 @@ export async function updateFuelStopOnInProgressTripForLoad(
   await assertActorCanSendLoad(load, options.actor);
 
   const tspDriverId = await resolveTspDriverIdFromLoad(load);
-  const activeTabletTrip = tspDriverId ? await findActiveTabletTripForLoad(load, tspDriverId) : null;
-  const target = resolveInProgressFuelUpdateTarget({
-    activeTabletTrip,
-    ownedTrip: load.trimbleTrip,
-  });
-
-  if (target.action === "refuse") {
-    throw new HttpError(target.reason, 409);
-  }
-
-  let match: TabletTripCandidate;
-  if (target.action === "update" && activeTabletTrip) {
-    match = activeTabletTrip;
-  } else if (target.action === "confirm-owned") {
-    const stored = await refreshTripSnapshot(target.alkTripId);
-    const confirmed = confirmOwnedTripForFuelUpdate({
-      tripStatus: stored.tripStatus,
-      stops: stopsFromTripResponse(stored.trip.stops),
-      destinations: load.destinations,
-    });
-    if (confirmed.action === "refuse") {
-      throw new HttpError(confirmed.reason, 409);
-    }
-    match = {
-      alkTripId: target.alkTripId,
-      tmsTripId: stored.trip.tmsTripId?.trim() || load.trimbleTrip?.tmsTripId || null,
-      tripStatus: stored.tripStatus,
-      tspDriverId: stored.tspDriverId ?? tspDriverId ?? load.trimbleTrip?.tspDriverId ?? null,
-      stops: stopsFromTripResponse(stored.trip.stops),
-    };
-  } else {
+  if (!tspDriverId) {
     throw new HttpError(
-      "No in-progress trip for this load is on the tablet, so fuel stops were not changed and a second trip was not created.",
+      "No tspDriverId resolved for this load's truck (FleetVehicle.trimbleAssetId missing).",
       409,
     );
   }
 
+  const match = await findActiveTabletTripForLoad(load, tspDriverId);
   return updateFuelStopsOnTabletTrip(load, match, options);
 }
 
@@ -1455,8 +1423,6 @@ export async function getTrimbleTripRoutePathForLoad(loadId: string): Promise<{
   if (!load) {
     throw new HttpError("Load not found", 404);
   }
-
-  assertOwnFuelOptimizerTrip(load);
 
   const alkTripId = load.trimbleTrip?.alkTripId;
   if (!alkTripId) {
