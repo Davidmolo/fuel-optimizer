@@ -53,7 +53,11 @@ async function runPriceInboxLoop() {
     });
     client.on("error", (error) => {
       console.warn("Price inbox IMAP connection error", error);
-      void client.close().catch(() => {});
+      try {
+        client.close();
+      } catch {
+        // ignore close errors after a connection failure
+      }
     });
 
     try {
