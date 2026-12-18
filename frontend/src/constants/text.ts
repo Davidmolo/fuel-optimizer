@@ -15,6 +15,27 @@ export const text = {
       notYet: "Not on CoPilot yet",
       sendHint: "Fuel stops go on the CoPilot trip named with this load. The driver has to open it from OpenRoad first.",
     },
+    loadsHint: "Loads and live truck GPS/fuel refresh on their own schedule. Select a load to plan fuel.",
+    assetSync: {
+      button: "Sync Asset IDs",
+      tooltip:
+        "Upload the Account Manager CSV export to map CoPilot Asset IDs onto truck unit numbers. Does not send trips.",
+      modalTitle: "Sync Asset IDs",
+      modalSubtitle: "Upload the CoPilot Account Manager CSV export (for example Assets-v3.csv).",
+      chooseFile: "Choose a CSV file from Account Manager.",
+      upload: "Update asset IDs",
+      uploading: "Updating asset IDs...",
+      cancel: "Cancel",
+      dropZoneHint: "Drag and drop your CSV file here, or",
+      dropZoneBrowse: "browse",
+      dropZoneActive: "Drop file to upload",
+      dropZoneFormats: ".csv",
+      invalidFileType: "Choose a .csv file from Account Manager.",
+      removeFile: "Remove",
+      uploadError: "Failed to update asset IDs",
+      success: (matched: number, exportCount: number, skipped: number) =>
+        `Updated ${matched} truck${matched === 1 ? "" : "s"} from ${exportCount} CSV row${exportCount === 1 ? "" : "s"}.${skipped > 0 ? ` ${skipped} row${skipped === 1 ? "" : "s"} skipped or unmatched.` : ""}`,
+    },
   },
   settings: {
     subtitle: "Manage recommendations, fuel prices, data sync, accounts, and the CoPilot lab",

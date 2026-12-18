@@ -51,6 +51,10 @@ async function runPriceInboxLoop() {
       auth: { user: config.user, pass: config.password },
       logger: false,
     });
+    client.on("error", (error) => {
+      console.warn("Price inbox IMAP connection error", error);
+      void client.close().catch(() => {});
+    });
 
     try {
       await client.connect();

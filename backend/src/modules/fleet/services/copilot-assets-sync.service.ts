@@ -1,5 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { parseCopilotAssetsCsv } from "./copilot-assets-csv";
 import { FleetVehicleModel } from "../models/fleet-vehicle.model";
 import {
   toCopilotAssetMatch,
@@ -9,6 +10,11 @@ import {
 
 function resolveExportPath() {
   return path.resolve(__dirname, "../data/copilot-assets.export.json");
+}
+
+export async function saveCopilotAssetExport(rows: CopilotAssetExportRow[]): Promise<void> {
+  const filePath = resolveExportPath();
+  await writeFile(filePath, `${JSON.stringify(rows, null, 2)}\n`, "utf8");
 }
 
 export async function loadCopilotAssetExport(): Promise<CopilotAssetExportRow[]> {
@@ -32,12 +38,22 @@ export type SyncCopilotAssetsResult = {
   matched: Array<{ assetId: string; unitNumber: string; dispatcherName?: string }>;
 };
 
+export async function importCopilotAssetsCsvAndSync(csvText: string): Promise<SyncCopilotAssetsResult> {
+  const rows = parseCopilotAssetsCsv(csvText);
+  await saveCopilotAssetExport(rows);
+  return applyCopilotAssetExport(rows);
+}
+
 /**
  * Applies Account Manager export fields onto existing fleet vehicles only.
  * Does not create, delete, or deactivate trucks, and never sends trips.
  */
 export async function syncCopilotAssetsFromExport(): Promise<SyncCopilotAssetsResult> {
   const rows = await loadCopilotAssetExport();
+  return applyCopilotAssetExport(rows);
+}
+
+async function applyCopilotAssetExport(rows: CopilotAssetExportRow[]): Promise<SyncCopilotAssetsResult> {
   const matches = rows.map(toCopilotAssetMatch);
   const skipped = matches.filter((match) => !match.dispatchable);
   const candidates = matches.filter((match) => match.dispatchable && match.unitNumber);
@@ -63,6 +79,11 @@ export async function syncCopilotAssetsFromExport(): Promise<SyncCopilotAssetsRe
       });
       continue;
     }
+
+    await FleetVehicleModel.updateMany(
+      { trimbleAssetId: match.assetId, unitNumber: { $ne: unitNumber } },
+      { $unset: { trimbleAssetId: 1 } },
+    );
 
     await FleetVehicleModel.updateOne(
       { _id: vehicle._id },

@@ -4,7 +4,7 @@ export const JOB_DEFINITIONS: JobDefinition[] = [
   {
     id: "samsara.telemetry",
     name: "Samsara GPS & fuel",
-    description: "Live truck position and fuel percent. Also runs from the Active loads Sync button.",
+    description: "Live truck position and fuel percent.",
     cron: "*/5 * * * *",
     cadenceLabel: "Every 5 minutes",
     timeoutMs: 45_000,
@@ -65,7 +65,7 @@ export const JOB_DEFINITIONS: JobDefinition[] = [
   {
     id: "openroad.full",
     name: "Open Road full sync",
-    description: "Fleet, assignments, and active loads. Paired with live GPS/fuel on the Active loads Sync button.",
+    description: "Fleet, assignments, and active loads. On demand for scripts and ops.",
     cron: null,
     cadenceLabel: "On demand",
     timeoutMs: 300_000,

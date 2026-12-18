@@ -5,6 +5,8 @@ import {
   getFleetVehicleController,
   listFleetVehiclesController,
   syncCopilotAssetsController,
+  uploadCopilotAssetsCsvController,
+  uploadCopilotAssetsCsvFile,
   syncFleetController,
   syncFleetRegistryController,
   syncFleetTelemetryController,
@@ -18,6 +20,12 @@ fleetRouter.use(attachRequestUserIfPresent);
 fleetRouter.post("/sync", requireAdmin, syncFleetController);
 fleetRouter.post("/sync/registry", requireAdmin, syncFleetRegistryController);
 fleetRouter.post("/sync/telemetry", requireAdmin, syncFleetTelemetryController);
+fleetRouter.post(
+  "/copilot-assets/upload",
+  requireAdmin,
+  uploadCopilotAssetsCsvFile,
+  uploadCopilotAssetsCsvController,
+);
 fleetRouter.post("/copilot-assets/sync", requireAdmin, syncCopilotAssetsController);
 fleetRouter.get("/vehicles", validateListFleetVehicles, listFleetVehiclesController);
 fleetRouter.get("/vehicles/:identifier", validateGetFleetVehicle, getFleetVehicleController);

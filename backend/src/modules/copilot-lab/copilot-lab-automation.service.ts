@@ -70,7 +70,7 @@ async function getSettings() {
         lastMessage: OFF_MESSAGE,
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
   );
 
   if (!document) {
@@ -84,7 +84,7 @@ async function writeSettings(patch: Partial<CopilotLabAutomationDocument>) {
   const updated = await CopilotLabAutomationModel.findOneAndUpdate(
     { key: COPILOT_LAB_AUTOMATION_KEY },
     { $set: patch },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!updated) {
     throw new HttpError("Could not save the tablet 999 automation switch.", 500);
@@ -243,7 +243,7 @@ async function claimTablet999Send() {
       $or: [{ sending: { $ne: true } }, { sendingStartedAt: { $lt: staleBefore } }, { sendingStartedAt: null }],
     },
     { $set: { sending: true, sendingStartedAt: new Date() } },
-    { new: true },
+    { returnDocument: "after" },
   );
   return Boolean(claimed);
 }

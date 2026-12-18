@@ -1,19 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Alert from "@/components/common/alert";
-import Button from "@/components/common/button";
-import { IconRefresh } from "@/components/common/icons";
 import Spinner from "@/components/common/spinner";
-import Tooltip from "@/components/common/tooltip";
 import DashboardShell from "@/components/dashboard/dashboard-shell";
 import TmsLoadListPanel from "@/components/tms/tms-load-list-panel";
+import TmsCopilotAssetsSync from "@/components/tms/tms-copilot-assets-sync";
 import TmsSummaryCards, { type TmsLoadFilter } from "@/components/tms/tms-summary-cards";
 import TmsTripSidePanel from "@/components/tms/tms-trip-side-panel";
 import TripRouteMap from "@/components/tms/trip-route-map";
 import SyncStatusLine from "@/components/jobs/sync-status-line";
+import { text } from "@/constants/text";
 import { apiRequest } from "@/lib/api";
-import { formatAppDateTime } from "@/lib/app-time";
+import { getAuthSession, subscribeAuthSession } from "@/lib/auth-session";
 import { cn } from "@/lib/utils";
 import type { InspectedMapStation } from "@/lib/trip-route-map-markers";
 import { loadIsReadyToSend } from "@/lib/trip-linkage-status";
@@ -23,23 +22,21 @@ import {
   tripMatchesLoadFilters,
 } from "@/lib/tms-load-filters";
 import { usePersistedBoolean, usePersistedJson } from "@/lib/use-persisted-state";
+import type { SyncCopilotAssetsResult } from "@/types/copilot-assets";
 import type { Recommendation } from "@/types/recommendation";
-import type { TripContext, TripContextListResponse, TmsSyncResponse } from "@/types/tms";
+import type { TripContext, TripContextListResponse } from "@/types/tms";
 
-function formatTimestamp(value?: string | null) {
-  if (!value) {
-    return null;
-  }
-
-  return formatAppDateTime(value);
+function readAuthRole() {
+  return getAuthSession()?.role ?? "";
 }
 
 export default function TmsPage() {
+  const userRole = useSyncExternalStore(subscribeAuthSession, readAuthRole, () => "");
+  const isAdmin = userRole === "admin";
   const [data, setData] = useState<TripContextListResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<TripContext | null>(null);
   const [recommendation, setRecommendation] = useState<Recommendation | null>(null);
   const [recommendationLoading, setRecommendationLoading] = useState(false);
@@ -79,39 +76,46 @@ export default function TmsPage() {
     }
   }, []);
 
-  const syncTms = useCallback(async () => {
+  const refreshTripContextsQuiet = useCallback(async () => {
     setError(null);
-    setSyncing(true);
-
     try {
-      const response = await apiRequest<TmsSyncResponse>("/api/v1/tms/sync", { method: "POST" });
+      const response = await apiRequest<TripContextListResponse>("/api/v1/tms/trip-context");
       if (!response.success || !response.data) {
-        throw new Error(response.message || "Failed to refresh loads and live truck data");
+        throw new Error(response.message || "Failed to load trip contexts");
       }
 
-      setLastSyncedAt(response.data.loadsSyncedAt || response.data.telemetrySyncedAt || null);
-      await loadTripContexts();
+      setData(response.data);
+      setSelectedTrip((current) => {
+        if (!current) {
+          return response.data?.items[0] ?? null;
+        }
 
-      if (response.data.telemetryError) {
-        setError(response.data.telemetryError);
-      }
-    } catch (syncError) {
-      setError(syncError instanceof Error ? syncError.message : "Failed to refresh loads and live truck data");
-    } finally {
-      setSyncing(false);
+        return response.data?.items.find((item) => item.load.id === current.load.id) ?? response.data?.items[0] ?? null;
+      });
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Failed to load trip contexts");
     }
-  }, [loadTripContexts]);
+  }, []);
 
   useEffect(() => {
     void loadTripContexts();
   }, [loadTripContexts]);
 
+  const handleCopilotAssetsSynced = useCallback(
+    (result: SyncCopilotAssetsResult) => {
+      setSuccessMessage(
+        text.tms.assetSync.success(result.matchedCount, result.exportCount, result.unmatched.length),
+      );
+      setError(null);
+      void refreshTripContextsQuiet();
+    },
+    [refreshTripContextsQuiet],
+  );
+
   useEffect(() => {
     let cancelled = false;
     const trip = selectedTrip;
 
-    // Clear immediately on selection change so the map/side panel never keep
-    // another load's fuel plan or corridor pins while the next request is in flight.
     setRecommendation(null);
     setRecommendationError(null);
 
@@ -274,50 +278,19 @@ export default function TmsPage() {
               className="min-w-0 flex-1"
             />
           ) : (
-            <p className="min-w-0 flex-1 text-xs text-muted">
-              {lastSyncedAt
-                ? `Last sync ${formatTimestamp(lastSyncedAt)}`
-                : "Sync loads and live truck GPS/fuel, then select a load to plan fuel."}
-            </p>
+            <p className="min-w-0 flex-1 text-xs text-muted">{text.tms.loadsHint}</p>
           )}
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Tooltip
-              id="tms-sync-tooltip"
-              className="relative z-20"
-              content="Refreshes active loads from Open Road and live GPS/fuel from Samsara. Station prices stay on their own schedule."
-            >
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => void syncTms()}
-                disabled={syncing}
-                aria-describedby="tms-sync-tooltip"
-              >
-                {syncing ? (
-                  <>
-                    <span
-                      className="inline-block h-3.5 w-3.5 animate-spin-slow rounded-full border-2 border-white/30 border-t-white"
-                      aria-hidden="true"
-                    />
-                    Syncing...
-                  </>
-                ) : (
-                  <>
-                    <IconRefresh className="h-3.5 w-3.5" />
-                    Sync
-                  </>
-                )}
-              </Button>
-            </Tooltip>
-          </div>
+          {isAdmin ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <TmsCopilotAssetsSync onSynced={handleCopilotAssetsSynced} />
+            </div>
+          ) : null}
         </div>
 
-        <SyncStatusLine
-          jobIds={["samsara.telemetry", "openroad.loads", "openroad.assignments"]}
-          lastManualSyncAt={lastSyncedAt}
-        />
+        <SyncStatusLine jobIds={["samsara.telemetry", "openroad.loads", "openroad.assignments"]} />
 
+        {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
         {error ? <Alert variant="error">{error}</Alert> : null}
 
         {data?.fleetScope?.mode === "dispatcher" && data.fleetScope.dispatcherName ? (
