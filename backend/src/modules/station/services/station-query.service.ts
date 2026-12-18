@@ -1,6 +1,7 @@
 import { HttpError } from "../../../utils/http-error";
 import type { RelayAccount } from "../../../integrations/relay";
 import { FuelStationModel } from "../models/fuel-station.model";
+import { currentPartnerPriceFilter } from "./partner-price-current";
 import { RelayDriverModel } from "../models/relay-driver.model";
 import {
   buildStationSummary,
@@ -17,7 +18,7 @@ type ListStationsOptions = {
 };
 
 export async function listFuelStations(options: ListStationsOptions = {}) {
-  const filter: Record<string, unknown> = { priceSource: "partner_file" };
+  const filter: Record<string, unknown> = { ...currentPartnerPriceFilter() };
 
   if (options.relayAccount) {
     filter.relayAccount = options.relayAccount;
@@ -60,7 +61,7 @@ export async function listFuelStations(options: ListStationsOptions = {}) {
 }
 
 export async function getFuelStation(relayLocationId: string, relayAccount?: RelayAccount) {
-  const filter: Record<string, unknown> = { relayLocationId };
+  const filter: Record<string, unknown> = { relayLocationId, ...currentPartnerPriceFilter() };
 
   if (relayAccount) {
     filter.relayAccount = relayAccount;

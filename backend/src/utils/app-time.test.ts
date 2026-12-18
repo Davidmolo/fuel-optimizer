@@ -16,5 +16,7 @@ describe("app time", () => {
   it("reads today in Arizona", () => {
     assert.equal(arizonaTodayIso(new Date("2026-11-14T06:30:00.000Z")), "2026-11-13");
     assert.equal(arizonaTodayIso(new Date("2026-11-14T07:00:00.000Z")), "2026-11-14");
+    assert.equal(arizonaTodayIso(new Date("2026-12-19T06:59:00.000Z")), "2026-12-18");
+    assert.equal(arizonaTodayIso(new Date("2026-12-19T07:00:00.000Z")), "2026-12-19");
   });
 });

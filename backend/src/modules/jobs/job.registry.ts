@@ -124,6 +124,16 @@ export const JOB_DEFINITIONS: JobDefinition[] = [
     priority: 75,
     scheduled: true,
   },
+  {
+    id: "partner-prices.activate",
+    name: "Arizona fuel prices",
+    description: "Activate held partner price sheets when their effective date is today in Arizona.",
+    cron: "*/15 * * * *",
+    cadenceLabel: "Every 15 minutes",
+    timeoutMs: 120_000,
+    priority: 85,
+    scheduled: true,
+  },
 ];
 
 const JOB_DEFINITION_BY_ID = new Map(JOB_DEFINITIONS.map((job) => [job.id, job]));

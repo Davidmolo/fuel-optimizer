@@ -18,6 +18,7 @@ import { getTripRouteMapHint } from "@/lib/trip-linkage-status";
 import type { CorridorStation, FuelPlan } from "@/types/recommendation";
 import type { FuelStation, StationListResponse } from "@/types/station";
 import type { TripContext, TripDrivingRoute } from "@/types/tms";
+import { text } from "@/constants/text";
 
 type TripRouteMapProps = {
   trip: TripContext | null;
@@ -542,11 +543,14 @@ export default function TripRouteMap({
         ) : null}
       </div>
 
-      {routeHint || stationsError ? (
+      {routeHint || stationsError || (!stationsLoading && mappableStations.length === 0) ? (
         <div className="pointer-events-none absolute inset-x-0 top-[4.25rem] z-[400] px-2">
           <div className="max-w-lg rounded-lg border border-amber-200 bg-warning-muted/95 px-3 py-1.5 shadow-sm">
             {routeHint ? <p className="text-xs text-amber-800">{routeHint}</p> : null}
             {stationsError ? <p className="text-xs text-amber-800">{stationsError}</p> : null}
+            {!stationsLoading && mappableStations.length === 0 && !stationsError ? (
+              <p className="text-xs text-amber-800">{text.map.waitingForPrices}</p>
+            ) : null}
           </div>
         </div>
       ) : null}

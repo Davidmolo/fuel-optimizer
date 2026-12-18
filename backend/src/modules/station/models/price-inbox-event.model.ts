@@ -3,6 +3,7 @@ import type { PartnerPricePartner } from "./fuel-station.model";
 
 export const PRICE_INBOX_EVENT_STATUSES = [
   "processing",
+  "pending",
   "imported",
   "skipped",
   "failed",

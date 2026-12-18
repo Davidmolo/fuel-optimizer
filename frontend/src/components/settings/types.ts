@@ -10,13 +10,22 @@ export type FuelPriceImport = {
   rejectedCount: number;
   missingLocationCount: number;
   uploadedAt: string;
+  current?: boolean;
+};
+
+export type FuelPricePending = {
+  partner: FuelPriceImport["partner"];
+  partnerLabel: string;
+  fileName: string;
+  effectiveOn: string;
+  stationCount: number;
 };
 
 export type FuelPriceInboxEvent = {
   messageId: string;
   fileName: string;
   subject: string;
-  status: "imported" | "skipped" | "failed" | "no_attachment";
+  status: "imported" | "pending" | "skipped" | "failed" | "no_attachment";
   partner?: FuelPriceImport["partner"];
   effectiveOn?: string;
   stationCount?: number;
@@ -26,7 +35,9 @@ export type FuelPriceInboxEvent = {
 };
 
 export type FuelPriceLatestResponse = {
+  arizonaToday?: string;
   items: FuelPriceImport[];
+  pending?: FuelPricePending[];
   inboxEvents: FuelPriceInboxEvent[];
 };
 

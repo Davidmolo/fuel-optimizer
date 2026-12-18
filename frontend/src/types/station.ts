@@ -19,6 +19,7 @@ export type FuelStation = {
   fuelTypeDescription?: string;
   retailPricePerUnit?: number;
   discountedPricePerUnit?: number;
+  priceEffectiveOn?: string;
   lastTransactionAt?: string;
   lastTransactionId?: string;
   isActive: boolean;

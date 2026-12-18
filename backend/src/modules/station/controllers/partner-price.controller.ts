@@ -40,7 +40,7 @@ export async function importPartnerPriceFileController(req: Request, res: Respon
 
   return res.status(200).json({
     success: true,
-    message: "Fuel prices updated",
+    message: data.status === "pending" ? "Fuel prices held until the Arizona effective date" : "Fuel prices updated",
     data,
   });
 }

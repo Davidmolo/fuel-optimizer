@@ -6,7 +6,7 @@ import { ensureContractSeed } from "./modules/contract/services/contract-bootstr
 import { syncMerchantContractsFromStations } from "./modules/contract/services/contract-merchant-sync.service";
 import { startTablet999AutomationWatcher, stopTablet999AutomationWatcher } from "./modules/copilot-lab/copilot-lab-automation.watcher";
 import { startJobScheduler, stopJobScheduler } from "./modules/jobs/jobs.service";
-import { isPriceInboxWatcherEnabled } from "./modules/station/services/price-inbox.service";
+import { activateDuePartnerPricesAndInbox, isPriceInboxWatcherEnabled } from "./modules/station/services/price-inbox.service";
 import { startPriceInboxWatcher, stopPriceInboxWatcher } from "./modules/station/services/price-inbox.watcher";
 
 async function bootstrap() {
@@ -15,6 +15,7 @@ async function bootstrap() {
     await ensureAdminUser();
     await ensureContractSeed();
     await syncMerchantContractsFromStations();
+    await activateDuePartnerPricesAndInbox();
     const server = app.listen(env.PORT, () => {
       console.log(`Server listening on port ${env.PORT}`);
       startJobScheduler();

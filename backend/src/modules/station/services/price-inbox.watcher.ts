@@ -1,9 +1,10 @@
 import type { ImapFlow } from "imapflow";
 import { getPriceInboxConfig } from "./price-inbox-config";
-import { buildPriceInboxSearchQuery, processPriceInboxMessage } from "./price-inbox.service";
+import { buildPriceInboxSearchQuery, catchUpPriceInbox, processPriceInboxMessage } from "./price-inbox.service";
 
 let running = false;
 let loopPromise: Promise<void> | undefined;
+let caughtUp = false;
 
 async function loadImapFlow() {
   const module = await import("imapflow");
@@ -63,6 +64,10 @@ async function runPriceInboxLoop() {
     try {
       await client.connect();
       await client.mailboxOpen("INBOX");
+      if (!caughtUp) {
+        await catchUpPriceInbox();
+        caughtUp = true;
+      }
       await processUnseen(client);
       backoffMs = 5_000;
 

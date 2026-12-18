@@ -21,6 +21,7 @@ export type PartnerPriceRow = {
 export type ParsedPartnerPriceFile = {
   partner: PartnerPricePartner;
   effectiveOn: string;
+  effectiveThrough: string;
   rows: PartnerPriceRow[];
   rejectedCount: number;
 };
@@ -60,7 +61,7 @@ export function partnerPriceLabel(partner: PartnerPricePartner) {
   return PARTNER_LABELS[partner];
 }
 
-export function parsePartnerPriceFile(fileName: string, buffer: Buffer): ParsedPartnerPriceFile {
+export function parsePartnerPriceFile(fileName: string, buffer: Buffer, subject?: string): ParsedPartnerPriceFile {
   let workbook: XLSX.WorkBook;
 
   try {
@@ -85,7 +86,7 @@ export function parsePartnerPriceFile(fileName: string, buffer: Buffer): ParsedP
 
   const ut322 = sheets.find((sheet) => findHeader(sheet.rows, ["xts_id", "ppg"]) >= 0);
   if (ut322) {
-    return parseUt322(fileName, ut322.rows);
+    return parseUt322(fileName, ut322.rows, subject);
   }
 
   const pilot = sheets.find((sheet) => findHeader(sheet.rows, ["site", "your price", "retail price"]) >= 0);
@@ -206,10 +207,15 @@ function parseLoves(rows: unknown[][]): ParsedPartnerPriceFile {
   return finish("loves", parsed);
 }
 
-function parseUt322(fileName: string, rows: unknown[][]): ParsedPartnerPriceFile {
+function parseUt322(fileName: string, rows: unknown[][], subject?: string): ParsedPartnerPriceFile {
   const effectiveOn = effectiveDateFromFileName(fileName);
   if (!effectiveOn) {
     throw new HttpError("The UT322 file name must end with the price date, like 261111.xls.", 400);
+  }
+
+  const subjectDate = subjectDateFromText(subject);
+  if (subjectDate && subjectDate !== effectiveOn) {
+    throw new HttpError("The UT322 file name date does not match the email subject date.", 400);
   }
 
   const headerIndex = findHeader(rows, ["xts_id", "ppg"]);
@@ -316,9 +322,11 @@ function finish(
     throw new HttpError("The price file must contain one effective date.", 400);
   }
 
+  const effectiveOn = [...parsed.dates][0];
   return {
     partner,
-    effectiveOn: [...parsed.dates][0],
+    effectiveOn,
+    effectiveThrough: effectiveOn,
     rows: parsed.rows,
     rejectedCount: parsed.rejectedCount,
   };
@@ -400,6 +408,15 @@ function effectiveDateFromFileName(fileName: string) {
   return isoDateFromParts(2000 + Number(match[1]), Number(match[2]), Number(match[3]));
 }
 
+function subjectDateFromText(subject?: string) {
+  const match = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(subject ?? "");
+  if (!match) {
+    return undefined;
+  }
+
+  return isoDateFromParts(Number(match[3]), Number(match[1]), Number(match[2]));
+}
+
 function headerText(value: unknown) {
   return cellText(value).toLowerCase().replace(/\s+/g, " ");
 }
@@ -446,7 +463,7 @@ function cellState(value: unknown) {
 
 function cellDate(value: unknown) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return isoDateFromParts(value.getFullYear(), value.getMonth() + 1, value.getDate());
+    return isoDateFromParts(value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate());
   }
 
   if (typeof value === "number" && value > 20000 && value < 80000) {

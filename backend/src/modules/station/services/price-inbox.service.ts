@@ -1,12 +1,13 @@
 import { simpleParser } from "mailparser";
 import { env } from "../../../config/env";
 import { HttpError } from "../../../utils/http-error";
+import { FuelStationModel } from "../models/fuel-station.model";
 import {
   PriceInboxEventModel,
   type PriceInboxEventDocument,
   type PriceInboxEventStatus,
 } from "../models/price-inbox-event.model";
-import { importParsedPartnerPrices, importPartnerPriceFile } from "./partner-price-import.service";
+import { activateDuePartnerPrices, importParsedPartnerPrices, importPartnerPriceFile } from "./partner-price-import.service";
 import {
   isSappBrosPricingSubject,
   parseSappBrosPricingBody,
@@ -45,18 +46,25 @@ function inboxErrorMessage(error: unknown) {
   return "Price inbox import failed";
 }
 
-async function claimInboxAttachment(input: {
-  messageId: string;
-  fileName: string;
-  subject: string;
-  emailReceivedAt?: Date;
-}) {
+async function claimInboxAttachment(
+  input: {
+    messageId: string;
+    fileName: string;
+    subject: string;
+    emailReceivedAt?: Date;
+  },
+  catchUp = false,
+) {
   const existing = await PriceInboxEventModel.findOne({
     messageId: input.messageId,
     fileName: input.fileName,
   }).lean();
 
-  if (existing && existing.status !== "processing") {
+  if (existing?.status === "imported" || (existing?.status === "pending" && !catchUp)) {
+    return false;
+  }
+
+  if (existing && !catchUp && existing.status !== "processing" && existing.status !== "skipped") {
     return false;
   }
 
@@ -101,43 +109,58 @@ async function finishInboxEvent(
   );
 }
 
+async function finishImportedOrPending(
+  messageId: string,
+  fileName: string,
+  result: Awaited<ReturnType<typeof importParsedPartnerPrices>>,
+) {
+  await finishInboxEvent(messageId, fileName, {
+    status: result.status === "pending" ? "pending" : "imported",
+    partner: result.partner,
+    effectiveOn: result.effectiveOn,
+    stationCount: result.stationCount,
+    errorMessage: result.status === "pending" ? "Held until the Arizona effective date." : undefined,
+  });
+}
+
 async function importSappBrosInboxEmail(input: {
   messageId: string;
   subject: string;
   text: string;
   emailReceivedAt?: Date;
+  catchUp?: boolean;
 }): Promise<PriceInboxProcessResult> {
   const sheet = parseSappBrosPricingBody(input.subject, input.text);
   const fileName = `Sapp Bros ${sheet.effectiveOn}.email`;
 
-  const prior = await PriceInboxEventModel.findOne({ messageId: input.messageId, fileName }).lean();
-  if (prior && prior.status !== "processing") {
+  const claimed = await claimInboxAttachment(
+    {
+      messageId: input.messageId,
+      fileName,
+      subject: input.subject,
+      emailReceivedAt: input.emailReceivedAt,
+    },
+    input.catchUp,
+  );
+  if (!claimed) {
+    const prior = await PriceInboxEventModel.findOne({ messageId: input.messageId, fileName }).lean();
     return {
-      imported: prior.status === "imported" ? 1 : 0,
-      skipped: prior.status === "imported" ? 0 : 1,
+      imported: prior?.status === "imported" ? 1 : 0,
+      skipped: prior?.status === "imported" ? 0 : 1,
       handled: true,
     };
   }
 
-  const claimed = await claimInboxAttachment({
-    messageId: input.messageId,
-    fileName,
-    subject: input.subject,
-    emailReceivedAt: input.emailReceivedAt,
-  });
-  if (!claimed) {
-    return { imported: 0, skipped: 1, handled: true };
-  }
-
   try {
-    const result = await importParsedPartnerPrices({ ...sheet, fileName });
-    await finishInboxEvent(input.messageId, fileName, {
-      status: "imported",
-      partner: result.partner,
-      effectiveOn: result.effectiveOn,
-      stationCount: result.stationCount,
+    const result = await importParsedPartnerPrices({
+      ...sheet,
+      fileName,
+      messageId: input.messageId,
+      subject: input.subject,
+      emailReceivedAt: input.emailReceivedAt,
     });
-    return { imported: 1, skipped: 0, handled: true };
+    await finishImportedOrPending(input.messageId, fileName, result);
+    return { imported: result.status === "imported" ? 1 : 0, skipped: 0, handled: true };
   } catch (error) {
     await finishInboxEvent(input.messageId, fileName, {
       status: inboxSkipStatus(error),
@@ -153,8 +176,9 @@ async function importOneInboxAttachment(input: {
   fileName: string;
   buffer: Buffer;
   emailReceivedAt?: Date;
+  catchUp?: boolean;
 }) {
-  const claimed = await claimInboxAttachment(input);
+  const claimed = await claimInboxAttachment(input, input.catchUp);
   if (!claimed) {
     return;
   }
@@ -163,14 +187,12 @@ async function importOneInboxAttachment(input: {
     const result = await importPartnerPriceFile({
       fileName: input.fileName,
       buffer: input.buffer,
+      subject: input.subject,
+      messageId: input.messageId,
+      emailReceivedAt: input.emailReceivedAt,
     });
 
-    await finishInboxEvent(input.messageId, input.fileName, {
-      status: "imported",
-      partner: result.partner,
-      effectiveOn: result.effectiveOn,
-      stationCount: result.stationCount,
-    });
+    await finishImportedOrPending(input.messageId, input.fileName, result);
   } catch (error) {
     await finishInboxEvent(input.messageId, input.fileName, {
       status: inboxSkipStatus(error),
@@ -188,12 +210,14 @@ export type PriceInboxProcessResult = {
 export async function processPriceInboxMessage(
   source: Buffer,
   config: PriceInboxConfig,
+  options: { catchUp?: boolean; forward?: boolean } = {},
 ): Promise<PriceInboxProcessResult> {
   const parsed = await simpleParser(source);
   const subject = parsed.subject ?? "";
   const messageId = parsed.messageId ?? `${parsed.date?.toISOString() ?? "unknown"}:${subject}`;
   const emailReceivedAt = parsed.date ?? undefined;
   const from = parsed.from?.text;
+  const catchUp = Boolean(options.catchUp);
 
   if (
     !shouldProcessPricingInboxMessage({
@@ -213,20 +237,25 @@ export async function processPriceInboxMessage(
         subject,
         text: parsed.text,
         emailReceivedAt,
+        catchUp,
       });
-      await forwardPricingInboxMessage(source, messageId);
+      if (options.forward !== false) {
+        await forwardPricingInboxMessage(source, messageId);
+      }
       return result;
     }
 
     const fileName = priceInboxNoAttachmentFileName();
-    const claimed = await claimInboxAttachment({ messageId, fileName, subject, emailReceivedAt });
+    const claimed = await claimInboxAttachment({ messageId, fileName, subject, emailReceivedAt }, catchUp);
     if (claimed) {
       await finishInboxEvent(messageId, fileName, {
         status: "no_attachment",
         errorMessage: priceInboxMissingAttachmentMessage(subject),
       });
     }
-    await forwardPricingInboxMessage(source, messageId);
+    if (options.forward !== false) {
+      await forwardPricingInboxMessage(source, messageId);
+    }
     return { imported: 0, skipped: 0, handled: true };
   }
 
@@ -240,17 +269,14 @@ export async function processPriceInboxMessage(
       continue;
     }
 
-    const prior = await PriceInboxEventModel.findOne({ messageId, fileName }).lean();
-    if (prior && prior.status !== "processing") {
-      if (prior.status === "imported") {
-        imported += 1;
-      } else {
-        skipped += 1;
-      }
-      continue;
-    }
-
-    await importOneInboxAttachment({ messageId, subject, fileName, buffer, emailReceivedAt });
+    await importOneInboxAttachment({
+      messageId,
+      subject,
+      fileName,
+      buffer,
+      emailReceivedAt,
+      catchUp,
+    });
     const done = await PriceInboxEventModel.findOne({ messageId, fileName }).lean();
     if (done?.status === "imported") {
       imported += 1;
@@ -259,12 +285,95 @@ export async function processPriceInboxMessage(
     }
   }
 
-  await forwardPricingInboxMessage(source, messageId);
+  if (options.forward !== false) {
+    await forwardPricingInboxMessage(source, messageId);
+  }
   return { imported, skipped, handled: true };
 }
 
 export function buildPriceInboxSearchQuery() {
   return { seen: false };
+}
+
+export async function catchUpPriceInbox() {
+  const config = getPriceInboxConfig();
+  if (!config) {
+    return { processed: 0 };
+  }
+
+  const { ImapFlow } = await import("imapflow");
+  const client = new ImapFlow({
+    host: config.host,
+    port: 993,
+    secure: true,
+    auth: { user: config.user, pass: config.password },
+    logger: false,
+  });
+
+  await client.connect();
+  await client.mailboxOpen("INBOX");
+  const uids = await client.search({ all: true }, { uid: true });
+  let processed = 0;
+
+  for (const uid of uids ?? []) {
+    const message = await client.fetchOne(uid, { source: true }, { uid: true });
+    if (message === false || !message.source) {
+      continue;
+    }
+
+    const result = await processPriceInboxMessage(message.source, config, { catchUp: true, forward: false });
+    if (result.handled) {
+      processed += 1;
+      await client.messageFlagsAdd(uid, ["\\Seen"], { uid: true });
+    }
+  }
+
+  await client.logout();
+  await activateDuePartnerPrices();
+  await markActivatedInboxEvents();
+  return { processed };
+}
+
+async function markActivatedInboxEvents() {
+  const pendingEvents = await PriceInboxEventModel.find({ status: "pending" }).lean();
+  for (const event of pendingEvents) {
+    const stillPending = await PriceInboxEventModel.findOne({
+      _id: event._id,
+      status: "pending",
+    }).lean();
+    if (!stillPending || !event.partner || !event.effectiveOn) {
+      continue;
+    }
+
+    const imported = await PriceInboxEventModel.findOne({
+      partner: event.partner,
+      effectiveOn: event.effectiveOn,
+      status: "imported",
+    }).lean();
+    if (imported) {
+      continue;
+    }
+
+    const live = await FuelStationModel.findOne({
+      partner: event.partner,
+      priceEffectiveOn: event.effectiveOn,
+      isActive: true,
+    }).lean();
+    if (live) {
+      await finishInboxEvent(event.messageId, event.fileName, {
+        status: "imported",
+        partner: event.partner,
+        effectiveOn: event.effectiveOn,
+        stationCount: event.stationCount,
+      });
+    }
+  }
+}
+
+export async function activateDuePartnerPricesAndInbox() {
+  const result = await activateDuePartnerPrices();
+  await markActivatedInboxEvents();
+  return result;
 }
 
 export async function listRecentPriceInboxEvents(limit = 20) {

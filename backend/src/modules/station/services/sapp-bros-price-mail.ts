@@ -3,24 +3,41 @@ import { HttpError } from "../../../utils/http-error";
 import type { PartnerPriceRow } from "./partner-price-file";
 
 const SKIP_LINE =
-  /^(location|state|price|blue stallion|cost plus|retail minus|your price|posted retail|your savings)$/i;
+  /^(location|state|price|blue stallion(?: llc)?|cost plus|retail minus|your price|posted retail|your savings)$/i;
 
 export function isSappBrosPricingSubject(subject: string) {
   return /sapp bros pricing/i.test(subject);
 }
 
+function parseUsDate(month: string, day: string, year: string) {
+  return isoDateFromParts(Number(year), Number(month), Number(day));
+}
+
 export function parseSappBrosEffectiveDate(subject: string, text: string) {
-  const fromSubject = /pricing for\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(subject);
-  if (fromSubject) {
-    return isoDateFromParts(Number(fromSubject[3]), Number(fromSubject[1]), Number(fromSubject[2]));
+  const range = /pricing for\s+(\d{1,2})\/(\d{1,2})\/(\d{4})\s*-\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(subject);
+  const fromSubject = range
+    ? parseUsDate(range[1], range[2], range[3])
+    : (() => {
+        const match = /pricing for\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(subject);
+        return match ? parseUsDate(match[1], match[2], match[3]) : undefined;
+      })();
+  const through = range ? parseUsDate(range[4], range[5], range[6]) : fromSubject;
+  const fromBodyMatch = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(text);
+  const fromBody = fromBodyMatch ? parseUsDate(fromBodyMatch[1], fromBodyMatch[2], fromBodyMatch[3]) : undefined;
+
+  if (fromSubject && fromBody && fromBody !== fromSubject && fromBody !== through) {
+    throw new HttpError("The Sapp Bros subject date does not match the email body date.", 400);
   }
 
-  const fromBody = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(text);
-  if (fromBody) {
-    return isoDateFromParts(Number(fromBody[3]), Number(fromBody[1]), Number(fromBody[2]));
+  const effectiveOn = fromSubject ?? fromBody;
+  if (!effectiveOn) {
+    return undefined;
   }
 
-  return undefined;
+  return {
+    effectiveOn,
+    effectiveThrough: through ?? effectiveOn,
+  };
 }
 
 export function sappBrosStationId(city: string, state: string) {
@@ -33,8 +50,8 @@ export function sappBrosStationId(city: string, state: string) {
 }
 
 export function parseSappBrosPricingBody(subject: string, text: string) {
-  const effectiveOn = parseSappBrosEffectiveDate(subject, text);
-  if (!effectiveOn) {
+  const dates = parseSappBrosEffectiveDate(subject, text);
+  if (!dates) {
     throw new HttpError("The Sapp Bros email is missing a pricing date.", 400);
   }
 
@@ -53,7 +70,7 @@ export function parseSappBrosPricingBody(subject: string, text: string) {
       break;
     }
 
-    if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(line) || SKIP_LINE.test(line)) {
+    if (/^\d{1,2}\/\d{1,2}\/\d{4}(?:\s*-\s*\d{1,2}\/\d{1,2}\/\d{4})?$/.test(line) || SKIP_LINE.test(line)) {
       index += 1;
       continue;
     }
@@ -107,9 +124,8 @@ export function parseSappBrosPricingBody(subject: string, text: string) {
       continue;
     }
 
-    const externalStationId = sappBrosStationId(city, state);
     rows.push({
-      externalStationId,
+      externalStationId: sappBrosStationId(city, state),
       merchantName: "Sapp Bros",
       name: `Sapp Bros ${city}`,
       city,
@@ -125,7 +141,8 @@ export function parseSappBrosPricingBody(subject: string, text: string) {
 
   return {
     partner: "sapp_bros" as const,
-    effectiveOn,
+    effectiveOn: dates.effectiveOn,
+    effectiveThrough: dates.effectiveThrough,
     rows,
     rejectedCount,
   };

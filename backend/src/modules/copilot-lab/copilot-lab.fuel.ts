@@ -12,6 +12,7 @@ import { calculateFuelRangeEstimate } from "../recommendation/services/fuel-rang
 import { getRecommendationConfig } from "../recommendation-config/services/recommendation-config.service";
 import { relayDieselPriceFields, selectFreshestStations } from "../station/mappers/fuel-station.mapper";
 import { FuelStationModel } from "../station/models/fuel-station.model";
+import { currentPartnerPriceFilter } from "../station/services/partner-price-current";
 import type { FuelStopStationInput } from "../tms/services/fuel-stop-builder";
 import { HttpError } from "../../utils/http-error";
 import {
@@ -83,8 +84,7 @@ async function recommendStations(origin: LabPoint, polyline: GeoPoint[]) {
   const contractRules = await loadActiveContractRules(String(customer._id));
   const stations = selectFreshestStations(
     await FuelStationModel.find({
-      isActive: true,
-      priceSource: "partner_file",
+      ...currentPartnerPriceFilter(),
       latitude: { $gte: boundingBox.minLat, $lte: boundingBox.maxLat },
       longitude: { $gte: boundingBox.minLng, $lte: boundingBox.maxLng },
     }).lean(),

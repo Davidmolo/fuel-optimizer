@@ -242,6 +242,7 @@ export function toFuelStationView(station: FuelStationDocument) {
     fuelType: station.fuelType,
     fuelTypeDescription: station.fuelTypeDescription,
     ...relayDieselPriceFields(station),
+    priceEffectiveOn: station.priceEffectiveOn,
     lastTransactionAt: station.lastTransactionAt?.toISOString(),
     lastTransactionId: station.lastTransactionId,
     isActive: station.isActive,

@@ -87,5 +87,13 @@ export const text = {
     inboxSkipped: "Skipped",
     inboxFailed: "Failed",
     inboxNoAttachment: "No Excel file",
+    inboxPending: "Held",
+    pendingTitle: "Held for a future Arizona date",
+    current: "Current for today",
+    waiting: "Waiting for today's Arizona prices",
+    arizonaToday: "Arizona today",
+  },
+  map: {
+    waitingForPrices: "Waiting for today's fuel prices in Arizona. Outdated prices are not shown.",
   },
 };

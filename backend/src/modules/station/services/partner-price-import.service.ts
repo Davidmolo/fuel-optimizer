@@ -2,42 +2,136 @@ import { syncMerchantContractsFromStations } from "../../contract/services/contr
 import { arizonaDayStart, arizonaTodayIso, formatMmddyy } from "../../../utils/app-time";
 import { HttpError } from "../../../utils/http-error";
 import { FuelStationModel, PARTNER_PRICE_PARTNERS, type PartnerPricePartner } from "../models/fuel-station.model";
+import { PartnerPriceDayModel } from "../models/partner-price-day.model";
 import { PartnerPriceImportModel } from "../models/partner-price-import.model";
+import { PartnerPricePendingModel } from "../models/partner-price-pending.model";
 import {
   matchStationCoordinates,
   parsePartnerPriceFile,
   partnerPriceLabel,
+  type PartnerPriceRow,
   type StationCoordinateCandidate,
 } from "./partner-price-file";
 
 const DIESEL_FUEL_TYPE = "diesel";
 const DIESEL_FUEL_DESCRIPTION = "ULSD";
 
-export async function importPartnerPriceFile(input: { fileName: string; buffer: Buffer }) {
-  const parsed = parsePartnerPriceFile(input.fileName, input.buffer);
-  return importParsedPartnerPrices({ ...parsed, fileName: input.fileName });
+export type ParsedPartnerPriceSheet = {
+  partner: PartnerPricePartner;
+  effectiveOn: string;
+  effectiveThrough?: string;
+  rows: PartnerPriceRow[];
+  rejectedCount: number;
+  fileName: string;
+  messageId?: string;
+  subject?: string;
+  emailReceivedAt?: Date;
+};
+
+export async function importPartnerPriceFile(input: {
+  fileName: string;
+  buffer: Buffer;
+  subject?: string;
+  messageId?: string;
+  emailReceivedAt?: Date;
+}) {
+  const parsed = parsePartnerPriceFile(input.fileName, input.buffer, input.subject);
+  return importParsedPartnerPrices({
+    ...parsed,
+    fileName: input.fileName,
+    subject: input.subject,
+    messageId: input.messageId,
+    emailReceivedAt: input.emailReceivedAt,
+  });
 }
 
-export async function importParsedPartnerPrices(
-  parsed: {
-    partner: PartnerPricePartner;
-    effectiveOn: string;
-    rows: import("./partner-price-file").PartnerPriceRow[];
-    rejectedCount: number;
-    fileName: string;
-  },
-) {
-  const previous = await PartnerPriceImportModel.findOne({ partner: parsed.partner })
-    .sort({ effectiveOn: -1, uploadedAt: -1 })
-    .lean();
-
+export async function importParsedPartnerPrices(parsed: ParsedPartnerPriceSheet) {
   const today = arizonaTodayIso();
-  if (!today || parsed.effectiveOn > today) {
+  const effectiveThrough = parsed.effectiveThrough ?? parsed.effectiveOn;
+  if (!today) {
+    throw new HttpError("Arizona date is unavailable.", 500);
+  }
+
+  await savePartnerPriceDay({ ...parsed, effectiveThrough });
+
+  if (parsed.effectiveOn > today) {
+    await PartnerPricePendingModel.findOneAndUpdate(
+      { partner: parsed.partner, effectiveOn: parsed.effectiveOn },
+      {
+        $set: {
+          fileName: parsed.fileName,
+          effectiveThrough,
+          rows: parsed.rows,
+          rejectedCount: parsed.rejectedCount,
+          messageId: parsed.messageId,
+          subject: parsed.subject,
+          emailReceivedAt: parsed.emailReceivedAt,
+        },
+      },
+      { upsert: true },
+    );
+    return {
+      ...toPartnerPriceImportView({
+        partner: parsed.partner,
+        fileName: parsed.fileName,
+        effectiveOn: parsed.effectiveOn,
+        stationCount: parsed.rows.length,
+        createdCount: 0,
+        updatedCount: 0,
+        deactivatedCount: 0,
+        rejectedCount: parsed.rejectedCount,
+        missingLocationCount: 0,
+        uploadedAt: new Date(),
+      }),
+      status: "pending" as const,
+    };
+  }
+
+  if (today > effectiveThrough) {
     throw new HttpError(
-      `This ${partnerPriceLabel(parsed.partner)} file is dated ${formatMmddyy(parsed.effectiveOn)}, which is after today in Arizona.`,
+      `This ${partnerPriceLabel(parsed.partner)} file is dated ${formatMmddyy(parsed.effectiveOn)}, which is before today in Arizona.`,
       400,
     );
   }
+
+  return activatePartnerPriceSheet({ ...parsed, effectiveThrough });
+}
+
+export async function activateDuePartnerPrices() {
+  const today = arizonaTodayIso();
+  if (!today) {
+    return { activated: 0 };
+  }
+
+  const pending = await PartnerPricePendingModel.find({
+    effectiveOn: { $lte: today },
+    effectiveThrough: { $gte: today },
+  }).lean();
+
+  let activated = 0;
+  for (const sheet of pending) {
+    await activatePartnerPriceSheet({
+      partner: sheet.partner,
+      fileName: sheet.fileName,
+      effectiveOn: sheet.effectiveOn,
+      effectiveThrough: sheet.effectiveThrough,
+      rows: sheet.rows,
+      rejectedCount: sheet.rejectedCount,
+      messageId: sheet.messageId,
+      subject: sheet.subject,
+      emailReceivedAt: sheet.emailReceivedAt,
+    });
+    await PartnerPricePendingModel.deleteOne({ _id: sheet._id });
+    activated += 1;
+  }
+
+  return { activated };
+}
+
+async function activatePartnerPriceSheet(parsed: ParsedPartnerPriceSheet & { effectiveThrough: string }) {
+  const previous = await PartnerPriceImportModel.findOne({ partner: parsed.partner })
+    .sort({ effectiveOn: -1, uploadedAt: -1 })
+    .lean();
 
   if (previous && previous.effectiveOn > parsed.effectiveOn) {
     throw new HttpError(
@@ -85,15 +179,14 @@ export async function importParsedPartnerPrices(
               partner: parsed.partner,
               externalStationId: row.externalStationId,
               priceEffectiveOn: parsed.effectiveOn,
+              priceEffectiveThrough: parsed.effectiveThrough,
               merchantName: row.merchantName,
               merchantNumber: row.cardStationCode,
               name: row.name,
               address: row.address,
               city: row.city,
               state: row.state,
-              ...(coordinates
-                ? { latitude: coordinates.latitude, longitude: coordinates.longitude }
-                : {}),
+              ...(coordinates ? { latitude: coordinates.latitude, longitude: coordinates.longitude } : {}),
               opisId: row.opisId,
               fuelType: DIESEL_FUEL_TYPE,
               fuelTypeDescription: DIESEL_FUEL_DESCRIPTION,
@@ -122,7 +215,6 @@ export async function importParsedPartnerPrices(
   );
 
   const createdCount = parsed.rows.filter((row) => !existingIds.has(row.externalStationId)).length;
-  const uploadedAt = new Date();
   const record = await PartnerPriceImportModel.create({
     partner: parsed.partner,
     fileName: parsed.fileName,
@@ -133,23 +225,69 @@ export async function importParsedPartnerPrices(
     deactivatedCount: deactivated.modifiedCount,
     rejectedCount: parsed.rejectedCount,
     missingLocationCount,
-    uploadedAt,
+    uploadedAt: new Date(),
   });
 
+  await PartnerPricePendingModel.deleteOne({ partner: parsed.partner, effectiveOn: parsed.effectiveOn });
   await syncMerchantContractsFromStations();
 
-  return toPartnerPriceImportView(record.toObject());
+  return { ...toPartnerPriceImportView(record.toObject()), status: "imported" as const };
+}
+
+async function savePartnerPriceDay(parsed: ParsedPartnerPriceSheet & { effectiveThrough: string }) {
+  await PartnerPriceDayModel.findOneAndUpdate(
+    { partner: parsed.partner, effectiveOn: parsed.effectiveOn },
+    {
+      $set: {
+        fileName: parsed.fileName,
+        effectiveThrough: parsed.effectiveThrough,
+        stationCount: parsed.rows.length,
+        rows: parsed.rows,
+        activatedAt: new Date(),
+      },
+    },
+    { upsert: true },
+  );
 }
 
 export async function listLatestPartnerPriceImports() {
-  const imports = await Promise.all(
-    PARTNER_PRICE_PARTNERS.map((partner) =>
-      PartnerPriceImportModel.findOne({ partner }).sort({ uploadedAt: -1 }).lean(),
+  const today = arizonaTodayIso();
+  const [imports, pending] = await Promise.all([
+    Promise.all(
+      PARTNER_PRICE_PARTNERS.map((partner) =>
+        PartnerPriceImportModel.findOne({ partner }).sort({ uploadedAt: -1 }).lean(),
+      ),
     ),
+    PartnerPricePendingModel.find({}).sort({ effectiveOn: 1 }).lean(),
+  ]);
+
+  const currentPartners = new Set(
+    (
+      await FuelStationModel.find({
+        partner: { $in: [...PARTNER_PRICE_PARTNERS] },
+        isActive: true,
+        priceSource: "partner_file",
+        priceEffectiveOn: { $lte: today },
+        priceEffectiveThrough: { $gte: today },
+      })
+        .select({ partner: 1 })
+        .lean()
+    ).map((station) => station.partner),
   );
 
   return {
-    items: imports.filter((record) => record !== null).map((record) => toPartnerPriceImportView(record)),
+    arizonaToday: today,
+    items: imports.filter((record) => record !== null).map((record) => ({
+      ...toPartnerPriceImportView(record),
+      current: currentPartners.has(record.partner),
+    })),
+    pending: pending.map((record) => ({
+      partner: record.partner,
+      partnerLabel: partnerPriceLabel(record.partner),
+      fileName: record.fileName,
+      effectiveOn: record.effectiveOn,
+      stationCount: record.rows.length,
+    })),
   };
 }
 

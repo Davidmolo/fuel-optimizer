@@ -11,6 +11,7 @@ export type FuelStationDocument = {
   partner?: PartnerPricePartner;
   externalStationId?: string;
   priceEffectiveOn?: string;
+  priceEffectiveThrough?: string;
   merchantName?: string;
   merchantNumber?: string;
   name?: string;
@@ -43,6 +44,7 @@ const fuelStationSchema = new Schema<FuelStationDocument>(
     partner: { type: String, enum: PARTNER_PRICE_PARTNERS },
     externalStationId: { type: String, trim: true },
     priceEffectiveOn: { type: String, trim: true },
+    priceEffectiveThrough: { type: String, trim: true },
     merchantName: { type: String, trim: true, index: true },
     merchantNumber: { type: String, trim: true },
     name: { type: String, trim: true },

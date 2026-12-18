@@ -23,7 +23,8 @@ export type JobId =
   | "relay.drivers"
   | "relay.full"
   | "trimble.trip-status"
-  | "copilot-lab.auto-send";
+  | "copilot-lab.auto-send"
+  | "partner-prices.activate";
 
 export type JobDefinition = {
   id: JobId;

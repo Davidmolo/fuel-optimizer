@@ -48,4 +48,16 @@ describe("parsePartnerPriceFile", () => {
     assert.equal(millHall?.discountedPricePerUnit, 5.9226);
     assert.equal(millHall?.retailPricePerUnit, 6.699);
   });
+
+  it("rejects a UT322 file when the subject date disagrees with the file name", () => {
+    assert.throws(
+      () =>
+        parsePartnerPriceFile(
+          "UT322-083020261111.xls",
+          sample("UT322-083020261111.xls"),
+          "AMBEST Estimated Prices 12/12/2026",
+        ),
+      /does not match/,
+    );
+  });
 });

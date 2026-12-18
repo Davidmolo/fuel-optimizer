@@ -2,6 +2,7 @@ import { HttpError } from "../../../utils/http-error";
 import type { RelayAccount } from "../../../integrations/relay";
 import { relayDieselPriceFields, selectFreshestStations } from "../../station/mappers/fuel-station.mapper";
 import { FuelStationModel } from "../../station/models/fuel-station.model";
+import { currentPartnerPriceFilter } from "../../station/services/partner-price-current";
 import { CustomerModel } from "../models/customer.model";
 import { MerchantContractModel } from "../models/merchant-contract.model";
 import {
@@ -74,7 +75,7 @@ export async function listContractPricing(options: ListContractPricingOptions = 
   const customer = await getCustomerBySlug(customerSlug);
   const contractRules = await loadActiveContractRules(String(customer._id));
 
-  const filter: Record<string, unknown> = { priceSource: "partner_file" };
+  const filter: Record<string, unknown> = { ...currentPartnerPriceFilter() };
 
   if (options.relayAccount) {
     filter.relayAccount = options.relayAccount;
@@ -88,8 +89,8 @@ export async function listContractPricing(options: ListContractPricingOptions = 
     filter.state = options.state.toUpperCase();
   }
 
-  if (options.activeOnly !== false) {
-    filter.isActive = true;
+  if (options.activeOnly === false) {
+    delete filter.isActive;
   }
 
   const stations = selectFreshestStations(
@@ -127,7 +128,7 @@ export async function getStationContractPricing(
   const customer = await getCustomerBySlug(customerSlug);
   const contractRules = await loadActiveContractRules(String(customer._id));
 
-  const filter: Record<string, unknown> = { relayLocationId };
+  const filter: Record<string, unknown> = { relayLocationId, ...currentPartnerPriceFilter() };
 
   if (options.relayAccount) {
     filter.relayAccount = options.relayAccount;

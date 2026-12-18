@@ -2,7 +2,7 @@ import { connectDatabase } from "./config/database";
 import { env } from "./config/env";
 import { startTablet999AutomationWatcher, stopTablet999AutomationWatcher } from "./modules/copilot-lab/copilot-lab-automation.watcher";
 import { startJobScheduler, stopJobScheduler } from "./modules/jobs/jobs.service";
-import { isPriceInboxWatcherEnabled } from "./modules/station/services/price-inbox.service";
+import { activateDuePartnerPricesAndInbox, isPriceInboxWatcherEnabled } from "./modules/station/services/price-inbox.service";
 import { startPriceInboxWatcher, stopPriceInboxWatcher } from "./modules/station/services/price-inbox.watcher";
 
 async function bootstrap() {
@@ -12,6 +12,7 @@ async function bootstrap() {
     }
 
     await connectDatabase();
+    await activateDuePartnerPricesAndInbox();
     startJobScheduler();
     startTablet999AutomationWatcher();
     if (isPriceInboxWatcherEnabled(env.SYNC_SCHEDULER_ENABLED)) {

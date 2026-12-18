@@ -20,6 +20,7 @@ import {
 import { resolveContractPricing } from "../../contract/services/contract-pricing.engine";
 import { relayDieselPriceFields, selectFreshestStations } from "../../station/mappers/fuel-station.mapper";
 import { FuelStationModel } from "../../station/models/fuel-station.model";
+import { currentPartnerPriceFilter, WAITING_FOR_TODAY_PRICES } from "../../station/services/partner-price-current";
 import { TmsLoadModel } from "../../tms/models/tms-load.model";
 import { getTripContext } from "../../tms/services/tms-query.service";
 import { getRecommendationConfig } from "../../recommendation-config/services/recommendation-config.service";
@@ -247,7 +248,16 @@ export async function getRecommendationForTruck(identifier: string, options: Get
   const customer = await getCustomerBySlug(customerSlug);
   const contractRules = await loadActiveContractRules(String(customer._id));
 
-  const stationFilter: Record<string, unknown> = { isActive: true, priceSource: "partner_file" };
+  if ((await FuelStationModel.countDocuments(currentPartnerPriceFilter())) === 0) {
+    return buildRecommendationView({
+      tripContext: activeTripContext,
+      status: "not_ready",
+      message: WAITING_FOR_TODAY_PRICES,
+      isDemo,
+    });
+  }
+
+  const stationFilter: Record<string, unknown> = { ...currentPartnerPriceFilter() };
 
   if (options.relayAccount) {
     stationFilter.relayAccount = options.relayAccount;

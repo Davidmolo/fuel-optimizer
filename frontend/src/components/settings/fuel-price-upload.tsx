@@ -5,7 +5,7 @@ import Alert from "@/components/common/alert";
 import Button from "@/components/common/button";
 import FuelPriceUploadModal from "@/components/settings/fuel-price-upload-modal";
 import Spinner from "@/components/common/spinner";
-import type { FuelPriceImport, FuelPriceInboxEvent, FuelPriceLatestResponse } from "@/components/settings/types";
+import type { FuelPriceImport, FuelPriceInboxEvent, FuelPriceLatestResponse, FuelPricePending } from "@/components/settings/types";
 import { text } from "@/constants/text";
 import { formatAppDate } from "@/lib/app-time";
 import { apiRequest, apiUpload } from "@/lib/api";
@@ -13,6 +13,8 @@ import { apiRequest, apiUpload } from "@/lib/api";
 export default function FuelPriceUpload() {
   const copy = text.fuelPrices;
   const [imports, setImports] = useState<FuelPriceImport[]>([]);
+  const [pending, setPending] = useState<FuelPricePending[]>([]);
+  const [arizonaToday, setArizonaToday] = useState("");
   const [inboxEvents, setInboxEvents] = useState<FuelPriceInboxEvent[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0);
@@ -38,12 +40,17 @@ export default function FuelPriceUpload() {
     }
 
     setImports(result.data.items);
+    setPending(result.data.pending ?? []);
+    setArizonaToday(result.data.arizonaToday ?? "");
     setInboxEvents(result.data.inboxEvents ?? []);
   }
 
   function inboxStatusLabel(event: FuelPriceInboxEvent) {
     if (event.status === "imported") {
       return copy.inboxImported;
+    }
+    if (event.status === "pending") {
+      return copy.inboxPending;
     }
     if (event.status === "skipped") {
       return copy.inboxSkipped;
@@ -98,6 +105,11 @@ export default function FuelPriceUpload() {
       {loading ? <Spinner label={copy.loading} /> : null}
       {!loading ? (
         <div className="space-y-2">
+          {arizonaToday ? (
+            <p className="text-sm text-muted">
+              {copy.arizonaToday} {formatAppDate(arizonaToday)}
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold tracking-tight text-foreground">{copy.latest}</h2>
             <Button type="button" disabled={uploading} onClick={() => setUploadModalOpen(true)}>
@@ -121,7 +133,10 @@ export default function FuelPriceUpload() {
                     <tr key={item.partner} className="border-t border-border">
                       <td className="px-4 py-3 font-medium text-foreground">{item.partnerLabel}</td>
                       <td className="px-4 py-3 text-foreground">{item.fileName}</td>
-                      <td className="px-4 py-3 text-foreground">{formatAppDate(item.effectiveOn)}</td>
+                      <td className="px-4 py-3 text-foreground">
+                        {formatAppDate(item.effectiveOn)}
+                        {item.current ? ` · ${copy.current}` : ` · ${copy.waiting}`}
+                      </td>
                       <td className="px-4 py-3 text-foreground">
                         {item.stationCount}
                         {item.missingLocationCount > 0
@@ -134,6 +149,17 @@ export default function FuelPriceUpload() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          ) : null}
+          {pending.length > 0 ? (
+            <div className="space-y-2 pt-4">
+              <h2 className="text-base font-semibold tracking-tight text-foreground">{copy.pendingTitle}</h2>
+              {pending.map((item) => (
+                <p key={`${item.partner}:${item.effectiveOn}`} className="text-sm text-foreground">
+                  {item.partnerLabel} · {copy.effective} {formatAppDate(item.effectiveOn)} · {item.stationCount}{" "}
+                  {copy.stations}
+                </p>
+              ))}
             </div>
           ) : null}
           <div className="space-y-2 pt-4">

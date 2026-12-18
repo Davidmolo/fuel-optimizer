@@ -17,6 +17,7 @@ import {
   syncTmsFromOpenRoad,
 } from "../tms/services/tms-sync.service";
 import { refreshActiveTrimbleTripFuelStopStatuses } from "../tms/services/trimble-trip.service";
+import { activateDuePartnerPricesAndInbox } from "../station/services/price-inbox.service";
 import type { JobHandler, JobHandlerContext, JobId } from "./jobs.types";
 import { SkipJobError } from "./skip-job-error";
 
@@ -120,6 +121,9 @@ const handlers: Record<JobId, JobHandler> = {
       throw new SkipJobError("Trimble Trip Management is not configured");
     }
     return refreshActiveTrimbleTripFuelStopStatuses();
+  },
+  async "partner-prices.activate"() {
+    return activateDuePartnerPricesAndInbox();
   },
   async "copilot-lab.auto-send"() {
     const automation = await runTablet999AutoSend();
