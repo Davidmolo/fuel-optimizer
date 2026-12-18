@@ -2,7 +2,7 @@ import FleetFuelBar from "@/components/fleet/fleet-fuel-bar";
 import {
   formatLoadStatus,
   getLoadStatusTone,
-  getTripLinkageIssues,
+  getTripLoadListAttentionReason,
 } from "@/lib/trip-linkage-status";
 import { cn } from "@/lib/utils";
 import type { CopilotSendInfo, TripContext } from "@/types/tms";
@@ -66,7 +66,7 @@ type TripContextRowProps = {
 
 export default function TripContextRow({ trip, onSelect, selected }: TripContextRowProps) {
   const { load, driver, vehicle, copilot } = trip;
-  const primaryIssue = getTripLinkageIssues(trip)[0];
+  const attentionReason = getTripLoadListAttentionReason(trip);
 
   return (
     <button
@@ -102,8 +102,9 @@ export default function TripContextRow({ trip, onSelect, selected }: TripContext
         <div className="mt-2">
           <FleetFuelBar percent={vehicle.fuel.percent} isLow={vehicle.fuel.isLow} />
         </div>
-      ) : primaryIssue ? (
-        <p className="mt-1.5 truncate text-[11px] text-amber-800">{primaryIssue.title}</p>
+      ) : null}
+      {attentionReason ? (
+        <p className="mt-1.5 truncate text-[11px] text-amber-800">{attentionReason}</p>
       ) : null}
     </button>
   );

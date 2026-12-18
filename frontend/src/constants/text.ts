@@ -2,15 +2,15 @@ export const text = {
   tms: {
     filters: {
       all: "All",
-      ready: "Ready to update",
-      notOnCopilot: "Not on CoPilot",
-      attention: "Needs attention",
+      ready: "Update",
+      notOnCopilot: "Awaiting trip",
+      attention: "Issues",
       allHint: "Every active OpenRoad load",
       readyHint:
-        "Driver, truck, tablet, live GPS, live fuel, origin, destination, and a CoPilot trip named with this load id",
+        "Driver, truck, tablet, GPS, fuel, and route are good — CoPilot trip is on the tablet; push fuel stop updates",
       notOnCopilotHint:
-        "Driver, truck, tablet, live GPS, live fuel, and route are ready, but the CoPilot trip for this load is not on the tablet yet",
-      attentionHint: "Missing GPS, fuel, driver, truck, fleet link, route, or tablet AssetId",
+        "Driver, truck, tablet, GPS, fuel, and route are good — waiting for the driver to open this load from OpenRoad on CoPilot",
+      attentionHint: "Missing or broken driver, truck, fleet link, GPS, fuel, route, or tablet AssetId",
     },
     copilot: {
       onTablet: "On CoPilot for this load",

@@ -129,11 +129,14 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
       detail: "Fleet sync has not stored a GPS position for this truck yet.",
       action: "Run Fleet sync and confirm the Samsara ELD device is online.",
     });
-  } else if (vehicle?.gps?.freshness === "stale") {
+  } else if (vehicle && !hasLiveGps(trip)) {
     issues.push({
-      key: "stale-gps",
-      title: "GPS is stale",
-      detail: "The last Samsara position is older than the freshness threshold.",
+      key: vehicle.gps?.freshness === "stale" ? "stale-gps" : "gps-not-live",
+      title: vehicle.gps?.freshness === "stale" ? "GPS is stale" : "GPS not live",
+      detail:
+        vehicle.gps?.freshness === "stale"
+          ? "The last Samsara position is older than the freshness threshold."
+          : "Samsara GPS is not reporting a live position for this truck.",
       action: "Run Fleet sync to refresh GPS.",
     });
   }
@@ -145,12 +148,24 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
       detail: "This truck is not reporting fuelPercents in Samsara.",
       action: "Check the Samsara device configuration or run Fleet sync.",
     });
-  } else if (vehicle?.fuel?.freshness === "stale") {
+  } else if (vehicle && !hasLiveFuel(trip)) {
     issues.push({
-      key: "stale-fuel",
-      title: "Fuel reading is stale",
-      detail: "The last Samsara fuel update is older than the freshness threshold.",
+      key: vehicle.fuel?.freshness === "stale" ? "stale-fuel" : "fuel-not-live",
+      title: vehicle.fuel?.freshness === "stale" ? "Fuel reading is stale" : "Fuel not live",
+      detail:
+        vehicle.fuel?.freshness === "stale"
+          ? "The last Samsara fuel update is older than the freshness threshold."
+          : "Samsara fuel is not reporting a live reading for this truck.",
       action: "Run Fleet sync to refresh fuel telemetry.",
+    });
+  }
+
+  if (!load.originCity || !load.destinationCity) {
+    issues.push({
+      key: "missing-route-cities",
+      title: "Route missing origin or destination",
+      detail: "Open Road TMS has not provided origin and destination cities for this load.",
+      action: "Confirm the load route in Open Road TMS, then run TMS sync.",
     });
   }
 
@@ -184,7 +199,55 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
     }
   }
 
+  const copilot = trip.copilot;
+  if (copilot && !copilot.canSend && copilot.blockedReason) {
+    issues.push({
+      key: "copilot-blocked",
+      title: copilotListIssueTitle(copilot.blockedReason),
+      detail: copilot.blockedReason,
+      action: "Resolve the tablet or fleet mapping issue, then sync CoPilot assets if needed.",
+    });
+  }
+
   return issues;
+}
+
+function copilotListIssueTitle(blockedReason: string) {
+  if (blockedReason.includes("Trimble AssetId")) {
+    return "No tablet AssetId";
+  }
+  if (blockedReason.includes("No linked fleet vehicle")) {
+    return "Truck not linked to fleet";
+  }
+  if (blockedReason.includes("Trip Management")) {
+    return "Trip Management add-on missing";
+  }
+  if (blockedReason.includes("CoPilot status")) {
+    return "Tablet not activated";
+  }
+  if (blockedReason.includes("Test tablet")) {
+    return "Test tablet blocked";
+  }
+
+  return blockedReason;
+}
+
+/** Short label for the TMS load list when a load is in Issues. */
+export function getTripLoadListAttentionReason(trip: TripContext): string | null {
+  if (!loadNeedsAttention(trip)) {
+    return null;
+  }
+
+  const issues = getTripLinkageIssues(trip);
+  if (issues.length === 0) {
+    return "Data not ready for CoPilot";
+  }
+
+  if (issues.length === 1) {
+    return issues[0].title;
+  }
+
+  return `${issues[0].title} (+${issues.length - 1} more)`;
 }
 
 export function getTripFuelColumnMessage(trip: TripContext): string | null {
