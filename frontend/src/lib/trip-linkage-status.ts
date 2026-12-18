@@ -91,14 +91,14 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
   if (!linkage.hasDriver) {
     issues.push({
       key: "no-driver",
-      title: "No driver on load",
+      title: "No driver",
       detail: "Open Road TMS does not have a driver assigned to this load.",
       action: "Assign a driver in Open Road TMS, then run TMS sync.",
     });
   } else if (!linkage.hasTruckAssignment) {
     issues.push({
       key: "no-truck-assignment",
-      title: "Driver has no truck assignment",
+      title: "No truck assigned",
       detail: `${driver?.displayName || "The driver"} is on the load, but Open Road has no current truck assignment for them.`,
       action: "Assign a truck to this driver in Open Road TMS, then run TMS sync.",
     });
@@ -107,7 +107,7 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
   if (linkage.hasTruckAssignment && !linkage.hasFleetVehicle) {
     issues.push({
       key: "no-fleet-link",
-      title: "Truck not linked to Samsara",
+      title: "No Samsara link",
       detail: `Truck ${load.truckUnit} is not matched to a Samsara vehicle in this app.`,
       action: "Run TMS sync and Fleet sync. Confirm the truck VIN matches between Open Road and Samsara.",
     });
@@ -116,7 +116,7 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
   if (vehicle?.mappingStatus === "conflict") {
     issues.push({
       key: "mapping-conflict",
-      title: "Fleet mapping conflict",
+      title: "VIN conflict",
       detail: "Multiple Samsara vehicles match this Open Road truck VIN.",
       action: "Resolve duplicate VIN matches in fleet records before using telemetry.",
     });
@@ -125,14 +125,14 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
   if (vehicle && !vehicle.gps) {
     issues.push({
       key: "no-gps",
-      title: "No GPS from Samsara",
+      title: "No GPS",
       detail: "Fleet sync has not stored a GPS position for this truck yet.",
       action: "Run Fleet sync and confirm the Samsara ELD device is online.",
     });
   } else if (vehicle && !hasLiveGps(trip)) {
     issues.push({
       key: vehicle.gps?.freshness === "stale" ? "stale-gps" : "gps-not-live",
-      title: vehicle.gps?.freshness === "stale" ? "GPS is stale" : "GPS not live",
+      title: vehicle.gps?.freshness === "stale" ? "GPS stale" : "GPS not live",
       detail:
         vehicle.gps?.freshness === "stale"
           ? "The last Samsara position is older than the freshness threshold."
@@ -144,14 +144,14 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
   if (vehicle && !vehicle.fuel) {
     issues.push({
       key: "no-fuel",
-      title: "No fuel level from Samsara",
+      title: "No fuel data",
       detail: "This truck is not reporting fuelPercents in Samsara.",
       action: "Check the Samsara device configuration or run Fleet sync.",
     });
   } else if (vehicle && !hasLiveFuel(trip)) {
     issues.push({
       key: vehicle.fuel?.freshness === "stale" ? "stale-fuel" : "fuel-not-live",
-      title: vehicle.fuel?.freshness === "stale" ? "Fuel reading is stale" : "Fuel not live",
+      title: vehicle.fuel?.freshness === "stale" ? "Fuel stale" : "Fuel not live",
       detail:
         vehicle.fuel?.freshness === "stale"
           ? "The last Samsara fuel update is older than the freshness threshold."
@@ -163,7 +163,7 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
   if (!load.originCity || !load.destinationCity) {
     issues.push({
       key: "missing-route-cities",
-      title: "Route missing origin or destination",
+      title: "Route incomplete",
       detail: "Open Road TMS has not provided origin and destination cities for this load.",
       action: "Confirm the load route in Open Road TMS, then run TMS sync.",
     });
@@ -175,7 +175,7 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
   if (geocodedCount === 0) {
     issues.push({
       key: "no-geocoded-stops",
-      title: "Stops are not geocoded",
+      title: "Stops not mapped",
       detail: "Open Road TMS has not provided lat/lng for any stop on this load.",
       action: "Run TMS sync after stop coordinates are available in Open Road.",
     });
@@ -183,14 +183,14 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
     if (openStops === 0) {
       issues.push({
         key: "route-all-stops-done",
-        title: "All stops are complete",
+        title: "Stops complete",
         detail: "Every geocoded stop is marked done and there is no truck GPS to route from.",
         action: "Assign a truck with live GPS for the next leg, or close the load in Open Road if finished.",
       });
     } else {
       issues.push({
         key: "route-not-enough-waypoints",
-        title: "Not enough data for a driving route",
+        title: "Can't map route",
         detail: hasTruckGps(trip)
           ? "Truck GPS is available, but there are no remaining open stops to route toward."
           : "Only one open stop remains and there is no truck GPS to start the route from.",
@@ -214,22 +214,39 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
 
 function copilotListIssueTitle(blockedReason: string) {
   if (blockedReason.includes("Trimble AssetId")) {
-    return "No tablet AssetId";
+    return "No AssetId";
   }
   if (blockedReason.includes("No linked fleet vehicle")) {
-    return "Truck not linked to fleet";
+    return "No fleet link";
   }
   if (blockedReason.includes("Trip Management")) {
-    return "Trip Management add-on missing";
+    return "No TM add-on";
   }
   if (blockedReason.includes("CoPilot status")) {
-    return "Tablet not activated";
+    return "Tablet inactive";
   }
   if (blockedReason.includes("Test tablet")) {
-    return "Test tablet blocked";
+    return "Test tablet";
   }
 
-  return blockedReason;
+  const compact = blockedReason.trim();
+  if (compact.length <= 36) {
+    return compact;
+  }
+
+  return `${compact.slice(0, 33)}…`;
+}
+
+function formatLoadListAttention(issues: TripLinkageIssue[]): string {
+  if (issues.length === 1) {
+    return issues[0].title;
+  }
+
+  if (issues.length === 2) {
+    return `${issues[0].title} · ${issues[1].title}`;
+  }
+
+  return `${issues[0].title} · +${issues.length - 1}`;
 }
 
 /** Short label for the TMS load list when a load is in Issues. */
@@ -240,14 +257,10 @@ export function getTripLoadListAttentionReason(trip: TripContext): string | null
 
   const issues = getTripLinkageIssues(trip);
   if (issues.length === 0) {
-    return "Data not ready for CoPilot";
+    return "Not CoPilot-ready";
   }
 
-  if (issues.length === 1) {
-    return issues[0].title;
-  }
-
-  return `${issues[0].title} (+${issues.length - 1} more)`;
+  return formatLoadListAttention(issues);
 }
 
 export function getTripFuelColumnMessage(trip: TripContext): string | null {
@@ -256,18 +269,18 @@ export function getTripFuelColumnMessage(trip: TripContext): string | null {
   }
 
   if (!trip.linkage.hasDriver) {
-    return "Assign a driver in Open Road TMS";
+    return "Assign driver (Open Road)";
   }
 
   if (!trip.linkage.hasTruckAssignment) {
-    return "Driver has no truck assignment in Open Road";
+    return "Assign truck (Open Road)";
   }
 
   if (!trip.linkage.hasFleetVehicle) {
-    return "Truck not linked to Samsara — sync TMS + Fleet";
+    return "Link truck in Samsara";
   }
 
-  return "Samsara is not reporting fuel for this truck";
+  return "No fuel from Samsara";
 }
 
 export function getTripRouteMapHint(

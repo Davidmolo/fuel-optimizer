@@ -1,4 +1,3 @@
-import FleetFuelBar from "@/components/fleet/fleet-fuel-bar";
 import {
   formatLoadStatus,
   getLoadStatusTone,
@@ -65,7 +64,7 @@ type TripContextRowProps = {
 };
 
 export default function TripContextRow({ trip, onSelect, selected }: TripContextRowProps) {
-  const { load, driver, vehicle, copilot } = trip;
+  const { load, driver, copilot } = trip;
   const attentionReason = getTripLoadListAttentionReason(trip);
 
   return (
@@ -88,7 +87,6 @@ export default function TripContextRow({ trip, onSelect, selected }: TripContext
             </span>
           ) : null}
           {copilot ? <CopilotAcceptBadge status={copilot.driverAcceptStatus} /> : null}
-          <LoadStatusBadge status={load.status} />
         </div>
       </div>
 
@@ -98,11 +96,6 @@ export default function TripContextRow({ trip, onSelect, selected }: TripContext
         {load.truckUnit ? ` · Truck ${load.truckUnit}` : ""}
       </p>
 
-      {vehicle?.fuel ? (
-        <div className="mt-2">
-          <FleetFuelBar percent={vehicle.fuel.percent} isLow={vehicle.fuel.isLow} />
-        </div>
-      ) : null}
       {attentionReason ? (
         <p className="mt-1.5 truncate text-[11px] text-amber-800">{attentionReason}</p>
       ) : null}
