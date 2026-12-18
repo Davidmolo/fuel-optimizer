@@ -2,18 +2,27 @@ export const text = {
   tms: {
     filters: {
       all: "All",
-      ready: "Ready to send",
+      ready: "Ready to update",
+      notOnCopilot: "Not on CoPilot",
       attention: "Needs attention",
       allHint: "Every active OpenRoad load",
       readyHint:
-        "Driver, truck, live GPS, live fuel, origin, destination, and a CoPilot trip named with this load id",
-      attentionHint: "Missing something that has to be fixed before fuel can be sent",
+        "Driver, truck, tablet, live GPS, live fuel, origin, destination, and a CoPilot trip named with this load id",
+      notOnCopilotHint:
+        "Driver, truck, tablet, live GPS, live fuel, and route are ready, but the CoPilot trip for this load is not on the tablet yet",
+      attentionHint: "Missing GPS, fuel, driver, truck, fleet link, route, or tablet AssetId",
     },
     copilot: {
       onTablet: "On CoPilot for this load",
       trip: "Trip",
       notYet: "Not on CoPilot yet",
-      sendHint: "Fuel stops go on the CoPilot trip named with this load. The driver has to open it from OpenRoad first.",
+      updateButton: "Update CoPilot",
+      updateButtonAgain: "Update CoPilot again",
+      updating: "Updating…",
+      sendButton: "Send to CoPilot",
+      sendDisabledHint: "Creating a CoPilot trip is not supported yet.",
+      sendHint:
+        "Updates fuel stops on this load's CoPilot trip after the driver opens it from OpenRoad.",
     },
     loadsHint: "Loads and live truck GPS/fuel refresh on their own schedule. Select a load to plan fuel.",
     assetSync: {

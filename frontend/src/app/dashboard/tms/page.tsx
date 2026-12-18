@@ -15,7 +15,7 @@ import { apiRequest } from "@/lib/api";
 import { getAuthSession, subscribeAuthSession } from "@/lib/auth-session";
 import { cn } from "@/lib/utils";
 import type { InspectedMapStation } from "@/lib/trip-route-map-markers";
-import { loadIsReadyToSend } from "@/lib/trip-linkage-status";
+import { loadIsMissingCopilotTrip, loadIsReadyToSend, loadNeedsAttention } from "@/lib/trip-linkage-status";
 import {
   EMPTY_TMS_LOAD_FILTERS,
   normalizeLoadFilters,
@@ -200,12 +200,15 @@ export default function TmsPage() {
 
   const matchesReadinessAndSearch = useCallback(
     (trip: TripContext) => {
-      const ready = loadIsReadyToSend(trip);
-      if (loadFilter === "ready" && !ready) {
+      if (loadFilter === "ready" && !loadIsReadyToSend(trip)) {
         return false;
       }
 
-      if (loadFilter === "attention" && ready) {
+      if (loadFilter === "notOnCopilot" && !loadIsMissingCopilotTrip(trip)) {
+        return false;
+      }
+
+      if (loadFilter === "attention" && !loadNeedsAttention(trip)) {
         return false;
       }
 

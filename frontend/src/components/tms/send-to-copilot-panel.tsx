@@ -5,6 +5,7 @@ import Alert from "@/components/common/alert";
 import Button from "@/components/common/button";
 import { text } from "@/constants/text";
 import { apiRequest } from "@/lib/api";
+import { loadIsMissingCopilotTrip } from "@/lib/trip-linkage-status";
 import { cn } from "@/lib/utils";
 import type { CopilotSendInfo, TripContext } from "@/types/tms";
 
@@ -48,6 +49,7 @@ function acceptTone(status: CopilotSendInfo["driverAcceptStatus"]) {
 }
 
 export default function SendToCopilotPanel({ trip, onSent }: SendToCopilotPanelProps) {
+  const copy = text.tms.copilot;
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
@@ -55,12 +57,16 @@ export default function SendToCopilotPanel({ trip, onSent }: SendToCopilotPanelP
   const copilot = trip.copilot;
   const trimble = trip.load.trimbleTrip;
   const canSend = Boolean(copilot?.canSend);
+  const missingTrip = loadIsMissingCopilotTrip(trip);
   const alreadySent = Boolean(
     trimble?.tripStatus &&
       ["Dispatched", "ReceivedByClient", "InProgress", "Completed"].includes(trimble.tripStatus),
   );
 
   async function handleSend() {
+    if (missingTrip) {
+      return;
+    }
     setSending(true);
     setMessage("");
     setIsError(false);
@@ -153,14 +159,20 @@ export default function SendToCopilotPanel({ trip, onSent }: SendToCopilotPanelP
       <div className="mt-3">
         <Button
           fullWidth
-          disabled={sending || !canSend}
+          disabled={sending || !canSend || missingTrip}
           onClick={() => void handleSend()}
-          title={!canSend ? copilot?.blockedReason : undefined}
+          title={missingTrip ? copy.sendDisabledHint : !canSend ? copilot?.blockedReason : undefined}
         >
-          {sending ? "Sending…" : alreadySent ? "Resend to CoPilot" : "Send to CoPilot"}
+          {sending
+            ? copy.updating
+            : missingTrip
+              ? copy.sendButton
+              : alreadySent
+                ? copy.updateButtonAgain
+                : copy.updateButton}
         </Button>
         <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
-          {text.tms.copilot.sendHint}
+          {missingTrip ? copy.sendDisabledHint : copy.sendHint}
         </p>
       </div>
     </div>

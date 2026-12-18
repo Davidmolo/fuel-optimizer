@@ -1,9 +1,9 @@
 import { text } from "@/constants/text";
-import { loadIsReadyToSend } from "@/lib/trip-linkage-status";
+import { loadIsMissingCopilotTrip, loadIsReadyToSend, loadNeedsAttention } from "@/lib/trip-linkage-status";
 import { cn } from "@/lib/utils";
 import type { TripContext } from "@/types/tms";
 
-export type TmsLoadFilter = "all" | "ready" | "attention";
+export type TmsLoadFilter = "all" | "ready" | "notOnCopilot" | "attention";
 
 type TmsSummaryCardsProps = {
   trips: TripContext[];
@@ -19,13 +19,21 @@ export default function TmsSummaryCards({
   className,
 }: TmsSummaryCardsProps) {
   const readyCount = trips.filter(loadIsReadyToSend).length;
+  const notOnCopilotCount = trips.filter(loadIsMissingCopilotTrip).length;
+  const attentionCount = trips.filter(loadNeedsAttention).length;
   const chips: Array<{ id: TmsLoadFilter; label: string; value: number; hint: string }> = [
     { id: "all", label: text.tms.filters.all, value: trips.length, hint: text.tms.filters.allHint },
     { id: "ready", label: text.tms.filters.ready, value: readyCount, hint: text.tms.filters.readyHint },
     {
+      id: "notOnCopilot",
+      label: text.tms.filters.notOnCopilot,
+      value: notOnCopilotCount,
+      hint: text.tms.filters.notOnCopilotHint,
+    },
+    {
       id: "attention",
       label: text.tms.filters.attention,
-      value: trips.length - readyCount,
+      value: attentionCount,
       hint: text.tms.filters.attentionHint,
     },
   ];
@@ -57,7 +65,9 @@ export default function TmsSummaryCards({
                   ? "bg-amber-500 text-white shadow-sm"
                   : chip.id === "ready"
                     ? "bg-emerald-600 text-white shadow-sm"
-                    : "bg-primary text-white shadow-sm"
+                    : chip.id === "notOnCopilot"
+                      ? "bg-sky-600 text-white shadow-sm"
+                      : "bg-primary text-white shadow-sm"
                 : "text-muted hover:bg-surface-muted hover:text-foreground",
             )}
           >

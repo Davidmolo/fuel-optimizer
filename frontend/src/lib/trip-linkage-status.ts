@@ -41,8 +41,7 @@ export function hasLiveFuel(trip: TripContext) {
   return Boolean(trip.vehicle?.fuel && trip.vehicle.fuel.freshness === "live");
 }
 
-/** Fuel can go on the tablet only when every step from the load to the named CoPilot trip is present. */
-export function loadIsReadyToSend(trip: TripContext) {
+function loadHasUpdatePrerequisites(trip: TripContext) {
   return (
     trip.linkage.hasDriver &&
     trip.linkage.hasTruckAssignment &&
@@ -50,8 +49,23 @@ export function loadIsReadyToSend(trip: TripContext) {
     hasLiveGps(trip) &&
     hasLiveFuel(trip) &&
     Boolean(trip.load.originCity && trip.load.destinationCity) &&
-    trip.linkage.hasMatchedCopilotTrip
+    Boolean(trip.copilot?.canSend)
   );
+}
+
+/** Fuel can go on the tablet only when every step from the load to the named CoPilot trip is present. */
+export function loadIsReadyToSend(trip: TripContext) {
+  return loadHasUpdatePrerequisites(trip) && trip.linkage.hasMatchedCopilotTrip;
+}
+
+/** Same readiness as update, but the driver has not opened the load in CoPilot yet. */
+export function loadIsMissingCopilotTrip(trip: TripContext) {
+  return loadHasUpdatePrerequisites(trip) && !trip.linkage.hasMatchedCopilotTrip;
+}
+
+/** Any load that is neither ready to update nor waiting only on the CoPilot trip. */
+export function loadNeedsAttention(trip: TripContext) {
+  return !loadIsReadyToSend(trip) && !loadIsMissingCopilotTrip(trip);
 }
 
 export function hasPartialTelemetry(trip: TripContext) {
