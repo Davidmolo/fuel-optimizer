@@ -14,7 +14,7 @@ export type PartnerPriceDayDocument = {
   updatedAt: Date;
 };
 
-const partnerPriceDaySchema = new Schema<PartnerPriceDayDocument>(
+const partnerPriceDaySchema = new Schema(
   {
     partner: { type: String, required: true, enum: PARTNER_PRICE_PARTNERS },
     fileName: { type: String, required: true, trim: true },

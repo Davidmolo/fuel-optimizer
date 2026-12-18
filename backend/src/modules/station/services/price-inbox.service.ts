@@ -315,7 +315,7 @@ export async function catchUpPriceInbox() {
   const uids = await client.search({ all: true }, { uid: true });
   let processed = 0;
 
-  for (const uid of uids ?? []) {
+  for (const uid of uids || []) {
     const message = await client.fetchOne(uid, { source: true }, { uid: true });
     if (message === false || !message.source) {
       continue;

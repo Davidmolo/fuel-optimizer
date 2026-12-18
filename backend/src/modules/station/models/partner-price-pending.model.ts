@@ -16,7 +16,7 @@ export type PartnerPricePendingDocument = {
   updatedAt: Date;
 };
 
-const partnerPricePendingSchema = new Schema<PartnerPricePendingDocument>(
+const partnerPricePendingSchema = new Schema(
   {
     partner: { type: String, required: true, enum: PARTNER_PRICE_PARTNERS },
     fileName: { type: String, required: true, trim: true },
