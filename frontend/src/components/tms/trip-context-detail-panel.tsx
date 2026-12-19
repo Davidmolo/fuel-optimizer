@@ -1,6 +1,15 @@
-import FleetFreshnessBadge from "@/components/fleet/fleet-freshness-badge";
-import FleetFuelBar from "@/components/fleet/fleet-fuel-bar";
+import TripLinkageAlerts from "@/components/tms/trip-linkage-alerts";
+import {
+  TripPanelCard,
+  TripPanelDisclosure,
+  TripPanelDivider,
+  TripPanelSection,
+  TripStat,
+} from "@/components/tms/trip-panel-primitives";
+import TripTelemetrySummary from "@/components/tms/trip-telemetry-summary";
+import { routeEnds } from "@/components/tms/trip-route-label";
 import { LoadStatusBadge } from "@/components/tms/trip-context-row";
+import { text } from "@/constants/text";
 import { formatAppDateTime } from "@/lib/app-time";
 import { getTripLinkageIssues } from "@/lib/trip-linkage-status";
 import { cn } from "@/lib/utils";
@@ -24,29 +33,78 @@ function DetailField({ label, value }: { label: string; value?: string | number 
   );
 }
 
-function MetaCell({ label, value }: { label: string; value: string }) {
+function FreightDetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0">
-      <p className="section-label">{label}</p>
-      <p className="mt-0.5 truncate text-sm font-medium text-foreground">{value}</p>
-    </div>
+    <>
+      <dt className="text-[11px] text-muted">{label}</dt>
+      <dd className="truncate text-xs font-medium text-foreground">{value}</dd>
+    </>
   );
 }
 
-function routeEnds(trip: TripContext) {
-  const { load } = trip;
-  const origin = [load.originCity, load.originStateCode].filter(Boolean).join(", ");
-  const destination = [load.destinationCity, load.destinationStateCode].filter(Boolean).join(", ");
+export function TripSidePanelTripContent({ trip }: { trip: TripContext }) {
+  const { load, driver, vehicle } = trip;
+  const linkageIssues = getTripLinkageIssues(trip);
+  const panel = text.tms.tripPanel;
+  const loadId = String(load.companyLoad || load.openroadLoadId);
+  const driverLabel = driver?.displayName || panel.unassigned;
+  const truckLabel = load.truckUnit ? String(load.truckUnit) : panel.noTruck;
 
-  if (origin && destination) {
-    return { origin, destination };
-  }
+  const freightRows = [
+    load.customerLoad ? { label: panel.customerLoad, value: load.customerLoad } : null,
+    driver?.team ? { label: panel.driverTeam, value: driver.team } : null,
+    load.customerName ? { label: panel.customer, value: load.customerName } : null,
+    load.commodity ? { label: panel.commodity, value: load.commodity } : null,
+    load.equipment ? { label: panel.equipment, value: load.equipment } : null,
+  ].filter((row): row is { label: string; value: string } => Boolean(row));
 
-  const [from, to] = load.routeLabel.split("→").map((part) => part.trim());
-  return {
-    origin: origin || from || load.routeLabel,
-    destination: destination || to || "",
-  };
+  const freightPreview = [
+    load.commodity,
+    load.equipment,
+    load.customerName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <div className="space-y-3 px-3 py-3">
+      {linkageIssues.length > 0 ? <TripLinkageAlerts issues={linkageIssues} compact /> : null}
+
+      <TripPanelCard>
+        <TripPanelSection>
+          <div className="grid grid-cols-3 gap-2">
+            <TripStat label={panel.load} value={loadId} />
+            <TripStat label={panel.truck} value={truckLabel} />
+            <TripStat label={panel.driver} value={driverLabel} />
+          </div>
+        </TripPanelSection>
+
+        {freightRows.length > 0 ? (
+          <>
+            <TripPanelDivider />
+            <TripPanelDisclosure summary={panel.customerFreight} preview={freightPreview || undefined} defaultOpen={false}>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
+                {freightRows.map((row) => (
+                  <FreightDetailRow key={row.label} label={row.label} value={row.value} />
+                ))}
+              </dl>
+            </TripPanelDisclosure>
+          </>
+        ) : null}
+
+        {load.destinations.length > 0 ? (
+          <>
+            <TripPanelDivider />
+            <TripPanelSection className="pb-3">
+              <TripStopTimeline trip={trip} compact embedded />
+            </TripPanelSection>
+          </>
+        ) : null}
+      </TripPanelCard>
+
+      <TripTelemetrySummary vehicle={vehicle} variant="glance" />
+    </div>
+  );
 }
 
 export function TripWorkspaceHeader({
@@ -66,64 +124,10 @@ export function TripWorkspaceHeader({
   }
 
   const { load, driver, vehicle } = trip;
-  const primaryIssue = getTripLinkageIssues(trip)[0];
+  const linkageIssues = getTripLinkageIssues(trip);
   const { origin, destination } = routeEnds(trip);
-
   if (compact) {
-    return (
-      <div className="px-3 py-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="section-label">Trip</p>
-            <h2 className="mt-1 text-[15px] leading-snug font-semibold text-foreground">{origin}</h2>
-            {destination ? (
-              <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted">
-                <span className="text-primary" aria-hidden="true">
-                  →
-                </span>
-                <span className="truncate">{destination}</span>
-              </p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 flex-col items-end gap-1">
-            {load.hot ? (
-              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-100 ring-inset">
-                Hot
-              </span>
-            ) : null}
-            <LoadStatusBadge status={load.status} />
-          </div>
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
-          <MetaCell label="Load" value={String(load.companyLoad || load.openroadLoadId)} />
-          <MetaCell label="Driver" value={driver?.displayName || "Unassigned"} />
-          <MetaCell label="Truck" value={load.truckUnit ? String(load.truckUnit) : "No truck"} />
-          {vehicle?.fuel ? (
-            <div className="min-w-0">
-              <p className="section-label">Fuel</p>
-              <div className="mt-1">
-                <FleetFuelBar percent={vehicle.fuel.percent} isLow={vehicle.fuel.isLow} />
-              </div>
-            </div>
-          ) : (
-            <MetaCell label="Fuel" value="Not reported" />
-          )}
-        </div>
-
-        {load.destinations.length > 0 ? (
-          <div className="mt-3 border-t border-border pt-3">
-            <TripStopTimeline trip={trip} compact />
-          </div>
-        ) : null}
-
-        {[load.customerName, load.commodity, load.equipment].some(Boolean) ? (
-          <p className="mt-2.5 truncate text-[11px] text-muted">
-            {[load.customerName, load.commodity, load.equipment].filter(Boolean).join(" · ")}
-          </p>
-        ) : null}
-      </div>
-    );
+    return <TripSidePanelTripContent trip={trip} />;
   }
 
   return (
@@ -148,10 +152,10 @@ export function TripWorkspaceHeader({
         </div>
       </div>
 
-      {primaryIssue ? (
-        <p className="mt-2 text-xs text-amber-800">
-          {primaryIssue.title}. {primaryIssue.action}
-        </p>
+      {linkageIssues.length > 0 ? (
+        <div className="mt-2">
+          <TripLinkageAlerts issues={linkageIssues} />
+        </div>
       ) : null}
 
       <details className="mt-2">
@@ -177,16 +181,24 @@ function formatAppointment(value?: string) {
   return formatAppDateTime(value);
 }
 
-export function TripStopTimeline({ trip, compact = false }: { trip: TripContext; compact?: boolean }) {
+export function TripStopTimeline({
+  trip,
+  compact = false,
+  embedded = false,
+}: {
+  trip: TripContext;
+  compact?: boolean;
+  embedded?: boolean;
+}) {
   const stops = trip.load.destinations;
   if (stops.length === 0) {
     return null;
   }
 
   return (
-    <div className={compact ? undefined : "mt-2"}>
-      <p className="section-label">Stops</p>
-      <div className={cn("mt-2", compact && stops.length > 4 && "max-h-40 overflow-y-auto pr-1")}>
+    <div className={compact && !embedded ? undefined : !embedded ? "mt-2" : undefined}>
+      <p className={cn("section-label", embedded ? "mb-2" : "mb-0")}>{text.tms.tripPanel.stops}</p>
+      <div className={embedded ? undefined : "mt-2"}>
         {stops.map((destination, index) => {
           const appointment = formatAppointment(destination.appointmentDate);
           const place = [destination.city, destination.stateCode].filter(Boolean).join(", ");
@@ -212,10 +224,8 @@ export function TripStopTimeline({ trip, compact = false }: { trip: TripContext;
                   </p>
                   <span
                     className={cn(
-                      "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset",
-                      destination.completed
-                        ? "bg-slate-100 text-slate-600 ring-slate-200"
-                        : "bg-primary-muted text-primary ring-primary/15",
+                      "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium",
+                      destination.completed ? "bg-surface-muted text-muted" : "bg-primary/10 text-primary",
                     )}
                   >
                     {destination.completed ? "Done" : "Next"}
@@ -240,47 +250,24 @@ export default function TripContextDetailPanel({ trip, compact = false }: TripCo
   }
 
   const { load, driver, vehicle } = trip;
+  const linkageIssues = getTripLinkageIssues(trip);
 
   return (
     <div className={cn("space-y-4", compact && "space-y-3")}>
+      {linkageIssues.length > 0 ? <TripLinkageAlerts issues={linkageIssues} compact={compact} /> : null}
+
       <div className={cn("grid gap-3", compact ? "grid-cols-2 gap-2" : "sm:grid-cols-2")}>
         <DetailField label="Company load" value={load.companyLoad} />
         <DetailField label="Customer load" value={load.customerLoad} />
+        <DetailField label="Driver" value={driver?.displayName} />
         <DetailField label="Driver team" value={driver?.team} />
+        <DetailField label="Truck" value={load.truckUnit} />
         <DetailField label="Equipment" value={load.equipment} />
         <DetailField label="Commodity" value={load.commodity} />
         <DetailField label="Customer" value={load.customerName} />
       </div>
 
-      {vehicle ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-[var(--radius-lg)] border border-border bg-surface-muted px-3 py-2.5">
-            <p className="text-xs text-muted">Fuel</p>
-            {vehicle.fuel ? (
-              <div className="mt-1 flex items-center gap-2">
-                <span className="text-sm font-semibold tabular-nums">{vehicle.fuel.percent}%</span>
-                <FleetFreshnessBadge freshness={vehicle.fuel.freshness} />
-              </div>
-            ) : (
-              <p className="mt-1 text-sm text-muted">Not reported</p>
-            )}
-          </div>
-          <div className="rounded-[var(--radius-lg)] border border-border bg-surface-muted px-3 py-2.5">
-            <p className="text-xs text-muted">GPS</p>
-            {vehicle.gps ? (
-              <div className="mt-1 space-y-1">
-                <FleetFreshnessBadge freshness={vehicle.gps.freshness} />
-                <p className="text-xs text-muted">
-                  {vehicle.gps.formattedLocation ||
-                    `${vehicle.gps.latitude.toFixed(4)}, ${vehicle.gps.longitude.toFixed(4)}`}
-                </p>
-              </div>
-            ) : (
-              <p className="mt-1 text-sm text-muted">Not reported</p>
-            )}
-          </div>
-        </div>
-      ) : null}
+      <TripTelemetrySummary vehicle={vehicle} compact={compact} />
 
       <TripStopTimeline trip={trip} />
     </div>

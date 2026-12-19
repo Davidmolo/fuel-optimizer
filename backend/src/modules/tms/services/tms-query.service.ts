@@ -275,6 +275,7 @@ function toTripVehicleView(
     }),
     gps: fleetView.gps,
     fuel: fleetView.fuel,
+    engine: fleetVehicle.engine,
   };
 }
 

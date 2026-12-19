@@ -1,3 +1,28 @@
+import type { ReactNode } from "react";
+import type { TripContext, TripContextVehicle } from "@/types/tms";
+
+export type TripTelemetrySummaryProps = {
+  vehicle?: TripContextVehicle | null;
+  compact?: boolean;
+  variant?: "rows" | "glance";
+};
+
+export type TripSidePanelTab = "trip" | "fuel";
+
+export type TripSidePanelChromeProps = {
+  trip: TripContext | null;
+  tab: TripSidePanelTab;
+  onTabChange: (tab: TripSidePanelTab) => void;
+  issueCount: number;
+};
+
+export type TripPanelDisclosureProps = {
+  summary: string;
+  preview?: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+};
+
 export type CopilotAssetsUploadZoneProps = {
   file: File | null;
   fileInputKey: number;

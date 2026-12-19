@@ -98,6 +98,10 @@ export type TripContextVehicle = {
     isLow: boolean;
     recordedAt: string;
   };
+  engine?: {
+    state: "Off" | "On" | "Idle";
+    recordedAt: string;
+  };
 };
 
 export type TripContextLinkage = {

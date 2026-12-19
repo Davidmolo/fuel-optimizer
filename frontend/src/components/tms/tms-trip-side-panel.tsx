@@ -1,11 +1,14 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Alert from "@/components/common/alert";
 import Card from "@/components/common/card";
 import Spinner from "@/components/common/spinner";
 import SendToCopilotPanel from "@/components/tms/send-to-copilot-panel";
-import { TripWorkspaceHeader } from "@/components/tms/trip-context-detail-panel";
+import TripSidePanelChrome from "@/components/tms/trip-side-panel-chrome";
+import { TripSidePanelTripContent } from "@/components/tms/trip-context-detail-panel";
 import TripRecommendationPanel from "@/components/tms/trip-recommendation-panel";
+import type { TripSidePanelTab } from "@/components/tms/types";
 import { formatPricePerGallon } from "@/lib/station-utils";
 import { getTripLinkageIssues } from "@/lib/trip-linkage-status";
 import type { InspectedMapStation } from "@/lib/trip-route-map-markers";
@@ -72,6 +75,16 @@ function InspectedStationCard({
   );
 }
 
+function pickDefaultTab(trip: TripContext | null, issueCount: number): TripSidePanelTab {
+  if (!trip) {
+    return "trip";
+  }
+  if (issueCount > 0) {
+    return "trip";
+  }
+  return "fuel";
+}
+
 export default function TmsTripSidePanel({
   trip,
   recommendation,
@@ -81,6 +94,20 @@ export default function TmsTripSidePanel({
   onClearInspectedStation,
   onCopilotSent,
 }: TmsTripSidePanelProps) {
+  const issueCount = trip ? getTripLinkageIssues(trip).length : 0;
+  const [tab, setTab] = useState<TripSidePanelTab>(() => pickDefaultTab(trip, issueCount));
+
+  useEffect(() => {
+    if (!trip) {
+      setTab("trip");
+      return;
+    }
+    const issues = getTripLinkageIssues(trip).length;
+    setTab(pickDefaultTab(trip, issues));
+    // Only reset tab when the user selects a different load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- trip context refreshes in place
+  }, [trip?.load.id]);
+
   const recommendedId = recommendation?.fuelPlan?.now?.relayLocationId;
   const showInspected = Boolean(inspectedStation && inspectedStation.relayLocationId !== recommendedId);
   const primaryIssue = trip ? getTripLinkageIssues(trip)[0] : undefined;
@@ -88,36 +115,41 @@ export default function TmsTripSidePanel({
 
   return (
     <Card className="flex min-h-0 flex-col overflow-hidden p-0 lg:h-full">
-      <div className="shrink-0 border-b border-border bg-surface">
-        <TripWorkspaceHeader trip={trip} compact />
-      </div>
+      <TripSidePanelChrome trip={trip} tab={tab} onTabChange={setTab} issueCount={issueCount} />
 
-      {trip ? <SendToCopilotPanel trip={trip} onSent={onCopilotSent} /> : null}
-
-      {showInspected && inspectedStation ? (
-        <div className="shrink-0 border-b border-border px-3 py-2">
-          <InspectedStationCard station={inspectedStation} onClear={onClearInspectedStation} />
-        </div>
-      ) : null}
-
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/40">
-        {loading ? (
-          <div className="flex flex-1 items-center justify-center px-4 py-6">
-            <Spinner label="Calculating fuel plan..." />
-          </div>
-        ) : error ? (
-          <div className="space-y-2 px-4 py-3">
-            <p className="text-sm font-semibold text-foreground">Fuel plan</p>
-            <Alert variant="error">{error}</Alert>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/30">
+        {tab === "trip" ? (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {trip ? <TripSidePanelTripContent trip={trip} /> : null}
+            {showInspected && inspectedStation ? (
+              <div className="border-t border-border px-3 py-2">
+                <InspectedStationCard station={inspectedStation} onClear={onClearInspectedStation} />
+              </div>
+            ) : null}
           </div>
         ) : (
-          <TripRecommendationPanel
-            recommendation={recommendation}
-            loading={false}
-            error={null}
-            embedded
-            notReadyMessage={notReadyMessage}
-          />
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+            {trip ? <SendToCopilotPanel trip={trip} onSent={onCopilotSent} /> : null}
+
+            {loading ? (
+              <div className="flex flex-1 items-center justify-center px-4 py-6">
+                <Spinner label="Calculating fuel plan..." />
+              </div>
+            ) : error ? (
+              <div className="space-y-2 px-4 py-3">
+                <p className="text-sm font-semibold text-foreground">Fuel plan</p>
+                <Alert variant="error">{error}</Alert>
+              </div>
+            ) : (
+              <TripRecommendationPanel
+                recommendation={recommendation}
+                loading={false}
+                error={null}
+                embedded
+                notReadyMessage={notReadyMessage}
+              />
+            )}
+          </div>
         )}
       </div>
     </Card>

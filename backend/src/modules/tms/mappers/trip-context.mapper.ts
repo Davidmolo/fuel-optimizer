@@ -1,4 +1,9 @@
-import type { FleetFuelTelemetry, FleetGpsTelemetry, FleetMappingStatus } from "../../fleet/models/fleet-vehicle.model";
+import type {
+  FleetEngineStateTelemetry,
+  FleetFuelTelemetry,
+  FleetGpsTelemetry,
+  FleetMappingStatus,
+} from "../../fleet/models/fleet-vehicle.model";
 import type { TelemetryFreshness } from "../../fleet/mappers/fleet-vehicle.mapper";
 import type { TmsLoadDocument, TrimbleTripFuelStopRecord } from "../models/tms-load.model";
 
@@ -85,6 +90,7 @@ export type TripContextVehicleView = {
   dispatcherName?: string;
   gps?: FleetGpsTelemetry & { freshness: TelemetryFreshness };
   fuel?: FleetFuelTelemetry & { freshness: TelemetryFreshness; isLow: boolean };
+  engine?: FleetEngineStateTelemetry;
 };
 
 export type CopilotSendView = {
