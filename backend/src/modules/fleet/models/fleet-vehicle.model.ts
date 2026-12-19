@@ -17,6 +17,11 @@ export type FleetFuelTelemetry = {
   recordedAt: Date;
 };
 
+export type FleetEngineStateTelemetry = {
+  state: "Off" | "On" | "Idle";
+  recordedAt: Date;
+};
+
 export type FleetVehicleDocument = {
   samsaraId?: string;
   openroadTruckId?: number;
@@ -38,6 +43,7 @@ export type FleetVehicleDocument = {
   dispatcherName?: string;
   gps?: FleetGpsTelemetry;
   fuel?: FleetFuelTelemetry;
+  engine?: FleetEngineStateTelemetry;
   registrySyncedAt?: Date;
   telemetrySyncedAt?: Date;
   createdAt: Date;
@@ -60,6 +66,14 @@ const gpsTelemetrySchema = new Schema<FleetGpsTelemetry>(
 const fuelTelemetrySchema = new Schema<FleetFuelTelemetry>(
   {
     percent: { type: Number, required: true, min: 0, max: 100 },
+    recordedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+const engineStateTelemetrySchema = new Schema<FleetEngineStateTelemetry>(
+  {
+    state: { type: String, required: true, enum: ["Off", "On", "Idle"] },
     recordedAt: { type: Date, required: true },
   },
   { _id: false },
@@ -91,6 +105,7 @@ const fleetVehicleSchema = new Schema<FleetVehicleDocument>(
     dispatcherName: { type: String, trim: true, index: true },
     gps: { type: gpsTelemetrySchema },
     fuel: { type: fuelTelemetrySchema },
+    engine: { type: engineStateTelemetrySchema },
     registrySyncedAt: { type: Date },
     telemetrySyncedAt: { type: Date },
   },

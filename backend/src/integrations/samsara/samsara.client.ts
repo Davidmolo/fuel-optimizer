@@ -72,7 +72,7 @@ export async function listSamsaraVehicles() {
   );
 }
 
-export async function getSamsaraVehicleStats(types = "gps,fuelPercents") {
+export async function getSamsaraVehicleStats(types = "gps,fuelPercents,engineStates") {
   return fetchAllPages<SamsaraVehicleStats>((after) =>
     samsaraRequest<SamsaraPaginatedResponse<SamsaraVehicleStats>>({
       path: "/fleet/vehicles/stats",

@@ -1,7 +1,17 @@
-import type { FleetFuelTelemetry, FleetGpsTelemetry, FleetMappingStatus } from "../models/fleet-vehicle.model";
+import type {
+  FleetEngineStateTelemetry,
+  FleetFuelTelemetry,
+  FleetGpsTelemetry,
+  FleetMappingStatus,
+} from "../models/fleet-vehicle.model";
+import { getSamsaraFuelHoldMs } from "../../../integrations/samsara";
 import { LOW_FUEL_PERCENT_THRESHOLD } from "../constants";
 
-export type TelemetryFreshness = "live" | "stale" | "missing";
+export type TelemetryFreshness = "live" | "held" | "stale" | "missing";
+
+export function isUsableFuelFreshness(freshness: TelemetryFreshness | undefined) {
+  return freshness === "live" || freshness === "held";
+}
 
 export type FleetVehicleView = {
   id: string;
@@ -28,7 +38,7 @@ export type FleetVehicleView = {
   updatedAt: string;
 };
 
-function getFreshness(recordedAt: Date | undefined, staleThresholdMs: number): TelemetryFreshness {
+function getGpsFreshness(recordedAt: Date | undefined, staleThresholdMs: number): TelemetryFreshness {
   if (!recordedAt) {
     return "missing";
   }
@@ -37,35 +47,60 @@ function getFreshness(recordedAt: Date | undefined, staleThresholdMs: number): T
   return ageMs <= staleThresholdMs ? "live" : "stale";
 }
 
+export function getFuelFreshness(
+  fuel: FleetFuelTelemetry | undefined,
+  engine: FleetEngineStateTelemetry | undefined,
+  staleThresholdMs: number,
+  fuelHoldMs: number,
+  nowMs = Date.now(),
+): TelemetryFreshness {
+  if (!fuel) {
+    return "missing";
+  }
+
+  const ageMs = nowMs - fuel.recordedAt.getTime();
+  if (ageMs <= staleThresholdMs) {
+    return "live";
+  }
+
+  if (engine?.state === "Off" && ageMs <= fuelHoldMs) {
+    return "held";
+  }
+
+  return "stale";
+}
+
 export function toFleetVehicleView(
   vehicle: {
-  _id: unknown;
-  samsaraId?: string;
-  openroadTruckId?: number;
-  unitNumber: string;
-  vin?: string;
-  make?: string;
-  model?: string;
-  year?: string;
-  licensePlate?: string;
-  fuelTankCapacityGallons?: number;
-  openroadStatus?: string;
-  mappingStatus: FleetMappingStatus;
-  isActive: boolean;
-  trimbleAssetId?: string;
-  tripManagementEnabled?: boolean;
-  copilotStatus?: string;
-  dispatcherName?: string;
-  gps?: FleetGpsTelemetry;
-  fuel?: FleetFuelTelemetry;
-  registrySyncedAt?: Date;
-  telemetrySyncedAt?: Date;
-  updatedAt: Date;
-},
+    _id: unknown;
+    samsaraId?: string;
+    openroadTruckId?: number;
+    unitNumber: string;
+    vin?: string;
+    make?: string;
+    model?: string;
+    year?: string;
+    licensePlate?: string;
+    fuelTankCapacityGallons?: number;
+    openroadStatus?: string;
+    mappingStatus: FleetMappingStatus;
+    isActive: boolean;
+    trimbleAssetId?: string;
+    tripManagementEnabled?: boolean;
+    copilotStatus?: string;
+    dispatcherName?: string;
+    gps?: FleetGpsTelemetry;
+    fuel?: FleetFuelTelemetry;
+    engine?: FleetEngineStateTelemetry;
+    registrySyncedAt?: Date;
+    telemetrySyncedAt?: Date;
+    updatedAt: Date;
+  },
   staleThresholdMs: number,
+  fuelHoldMs = getSamsaraFuelHoldMs(),
 ): FleetVehicleView {
-  const gpsFreshness = getFreshness(vehicle.gps?.recordedAt, staleThresholdMs);
-  const fuelFreshness = getFreshness(vehicle.fuel?.recordedAt, staleThresholdMs);
+  const gpsFreshness = getGpsFreshness(vehicle.gps?.recordedAt, staleThresholdMs);
+  const fuelFreshness = getFuelFreshness(vehicle.fuel, vehicle.engine, staleThresholdMs, fuelHoldMs);
 
   return {
     id: String(vehicle._id),

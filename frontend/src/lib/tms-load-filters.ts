@@ -108,7 +108,10 @@ export function collectLoadFilterOptions(trips: TripContext[]) {
     dispatchers,
     hotCount: trips.filter((trip) => trip.load.hot).length,
     lowFuelCount: trips.filter((trip) => trip.vehicle?.fuel?.isLow).length,
-    liveFuelCount: trips.filter((trip) => trip.vehicle?.fuel?.freshness === "live").length,
+    liveFuelCount: trips.filter((trip) => {
+      const freshness = trip.vehicle?.fuel?.freshness;
+      return freshness === "live" || freshness === "held";
+    }).length,
     missingFuelCount: trips.filter((trip) => !trip.vehicle?.fuel).length,
   };
 }
@@ -124,8 +127,11 @@ export function tripMatchesLoadFilters(trip: TripContext, filters: TmsLoadListFi
     return false;
   }
 
-  if (normalized.fuel === "live" && trip.vehicle?.fuel?.freshness !== "live") {
-    return false;
+  if (normalized.fuel === "live") {
+    const freshness = trip.vehicle?.fuel?.freshness;
+    if (freshness !== "live" && freshness !== "held") {
+      return false;
+    }
   }
 
   if (normalized.fuel === "missing" && trip.vehicle?.fuel) {

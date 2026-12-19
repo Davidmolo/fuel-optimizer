@@ -89,12 +89,12 @@ export type TripContextVehicle = {
     latitude: number;
     longitude: number;
     formattedLocation?: string;
-    freshness: "live" | "stale" | "missing";
+    freshness: "live" | "held" | "stale" | "missing";
     recordedAt: string;
   };
   fuel?: {
     percent: number;
-    freshness: "live" | "stale" | "missing";
+    freshness: "live" | "held" | "stale" | "missing";
     isLow: boolean;
     recordedAt: string;
   };

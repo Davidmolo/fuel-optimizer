@@ -1,4 +1,4 @@
-export type TelemetryFreshness = "live" | "stale" | "missing";
+export type TelemetryFreshness = "live" | "held" | "stale" | "missing";
 
 export type FleetGpsTelemetry = {
   latitude: number;

@@ -1,7 +1,7 @@
 import { HttpError } from "../../../utils/http-error";
 import { isValidObjectId } from "mongoose";
 import { FleetVehicleModel } from "../../fleet/models/fleet-vehicle.model";
-import { toFleetVehicleView } from "../../fleet/mappers/fleet-vehicle.mapper";
+import { isUsableFuelFreshness, toFleetVehicleView } from "../../fleet/mappers/fleet-vehicle.mapper";
 import {
   deriveDriverAcceptLabel,
   evaluateCopilotSendReadiness,
@@ -304,7 +304,7 @@ async function buildTripContextForLoad(loadId: string): Promise<TripContextView>
   const hasTruckAssignment = Boolean(load.truckUnit);
   const hasFleetVehicle = Boolean(vehicle);
   const hasTelemetry = Boolean(
-    vehicle?.gps?.freshness === "live" && vehicle?.fuel?.freshness === "live",
+    vehicle?.gps?.freshness === "live" && isUsableFuelFreshness(vehicle?.fuel?.freshness),
   );
   const hasRoute = Boolean(load.originCity && load.destinationCity);
   const matched = hasDriver && hasTruckAssignment && hasFleetVehicle && hasTelemetry && hasRoute
@@ -465,7 +465,7 @@ export async function listTripContexts(actor?: FleetScopeActor | null) {
     const hasTruckAssignment = Boolean(load.truckUnit);
     const hasFleetVehicle = Boolean(vehicle);
     const hasTelemetry = Boolean(
-      vehicle?.gps?.freshness === "live" && vehicle?.fuel?.freshness === "live",
+      vehicle?.gps?.freshness === "live" && isUsableFuelFreshness(vehicle?.fuel?.freshness),
     );
 
     return {

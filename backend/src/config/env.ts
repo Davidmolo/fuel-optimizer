@@ -31,6 +31,7 @@ const envSchema = z.object({
   SAMSARA_API_BASE_URL: z.string().url().default("https://api.samsara.com"),
   SAMSARA_API_TOKEN: z.string().min(1).optional(),
   SAMSARA_TELEMETRY_STALE_MINUTES: z.coerce.number().int().positive().default(30),
+  SAMSARA_FUEL_HOLD_HOURS: z.coerce.number().int().positive().default(72),
   TRIMBLE_API_BASE_URL: z
     .string()
     .url()

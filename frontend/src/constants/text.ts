@@ -25,6 +25,16 @@ export const text = {
         "Updates fuel stops on this load's CoPilot trip after the driver opens it from OpenRoad.",
     },
     loadsHint: "Loads and live truck GPS/fuel refresh on their own schedule. Select a load to plan fuel.",
+    linkage: {
+      fuelStaleTitle: "Fuel stale",
+      fuelStaleDetail:
+        "The truck is running or the last fuel reading is too old to trust for planning.",
+      fuelStaleAction:
+        "Confirm fuel telemetry in Samsara. A new reading usually appears after the engine starts.",
+      fuelNotLiveTitle: "Fuel not live",
+      fuelNotLiveDetail: "Samsara fuel is not reporting a usable reading for this truck.",
+      fuelNotLiveAction: "Check the Samsara device configuration or run Fleet sync.",
+    },
     assetSync: {
       button: "Sync Asset IDs",
       tooltip:
@@ -95,5 +105,13 @@ export const text = {
   },
   map: {
     waitingForPrices: "Waiting for today's fuel prices in Arizona. Outdated prices are not shown.",
+  },
+  fleet: {
+    freshness: {
+      live: "Live",
+      held: "Held",
+      stale: "Stale",
+      missing: "Missing",
+    },
   },
 };

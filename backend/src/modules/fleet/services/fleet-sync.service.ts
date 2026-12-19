@@ -55,6 +55,17 @@ function mapFuelTelemetry(stat?: { time: string; value: number }) {
   };
 }
 
+function mapEngineTelemetry(stat?: { time: string; value: "Off" | "On" | "Idle" }) {
+  if (!stat) {
+    return undefined;
+  }
+
+  return {
+    state: stat.value,
+    recordedAt: new Date(stat.time),
+  };
+}
+
 export async function syncFleetRegistry() {
   const vehicles = await listSamsaraVehicles();
   const syncedAt = new Date();
@@ -115,6 +126,7 @@ export async function syncFleetTelemetry() {
 
         const gps = mapGpsTelemetry(stat.gps);
         const fuel = mapFuelTelemetry(stat.fuelPercent);
+        const engine = mapEngineTelemetry(stat.engineState);
         const update: Record<string, unknown> = {
           unitNumber: stat.name,
           externalIds: stat.externalIds ?? {},
@@ -138,6 +150,10 @@ export async function syncFleetTelemetry() {
 
         if (fuel) {
           update.fuel = fuel;
+        }
+
+        if (engine) {
+          update.engine = engine;
         }
 
         return {

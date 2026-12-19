@@ -1,3 +1,4 @@
+import { text } from "@/constants/text";
 import type { TripContext, TmsLoadDestination } from "@/types/tms";
 
 export type TripLinkageIssue = {
@@ -41,13 +42,18 @@ export function hasLiveFuel(trip: TripContext) {
   return Boolean(trip.vehicle?.fuel && trip.vehicle.fuel.freshness === "live");
 }
 
+export function hasUsableFuel(trip: TripContext) {
+  const freshness = trip.vehicle?.fuel?.freshness;
+  return freshness === "live" || freshness === "held";
+}
+
 function loadHasUpdatePrerequisites(trip: TripContext) {
   return (
     trip.linkage.hasDriver &&
     trip.linkage.hasTruckAssignment &&
     trip.linkage.hasFleetVehicle &&
     hasLiveGps(trip) &&
-    hasLiveFuel(trip) &&
+    hasUsableFuel(trip) &&
     Boolean(trip.load.originCity && trip.load.destinationCity) &&
     Boolean(trip.copilot?.canSend)
   );
@@ -70,8 +76,8 @@ export function loadNeedsAttention(trip: TripContext) {
 
 export function hasPartialTelemetry(trip: TripContext) {
   const gpsLive = hasLiveGps(trip);
-  const fuelLive = hasLiveFuel(trip);
-  return (gpsLive || fuelLive) && !(gpsLive && fuelLive);
+  const fuelUsable = hasUsableFuel(trip);
+  return (gpsLive || fuelUsable) && !(gpsLive && fuelUsable);
 }
 
 export function canEstimateDrivingRoute(trip: TripContext) {
@@ -148,15 +154,21 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
       detail: "This truck is not reporting fuelPercents in Samsara.",
       action: "Check the Samsara device configuration or run Fleet sync.",
     });
-  } else if (vehicle && !hasLiveFuel(trip)) {
+  } else if (vehicle && !hasUsableFuel(trip)) {
     issues.push({
       key: vehicle.fuel?.freshness === "stale" ? "stale-fuel" : "fuel-not-live",
-      title: vehicle.fuel?.freshness === "stale" ? "Fuel stale" : "Fuel not live",
+      title:
+        vehicle.fuel?.freshness === "stale"
+          ? text.tms.linkage.fuelStaleTitle
+          : text.tms.linkage.fuelNotLiveTitle,
       detail:
         vehicle.fuel?.freshness === "stale"
-          ? "The last Samsara fuel update is older than the freshness threshold."
-          : "Samsara fuel is not reporting a live reading for this truck.",
-      action: "Run Fleet sync to refresh fuel telemetry.",
+          ? text.tms.linkage.fuelStaleDetail
+          : text.tms.linkage.fuelNotLiveDetail,
+      action:
+        vehicle.fuel?.freshness === "stale"
+          ? text.tms.linkage.fuelStaleAction
+          : text.tms.linkage.fuelNotLiveAction,
     });
   }
 

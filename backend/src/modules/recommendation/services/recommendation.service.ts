@@ -144,14 +144,13 @@ export async function getRecommendationForTruck(identifier: string, options: Get
     });
   }
 
-  if (
-    !isDemo &&
-    (activeTripContext.vehicle?.gps?.freshness !== "live" || activeTripContext.vehicle?.fuel?.freshness !== "live")
-  ) {
+  const fuelFreshness = activeTripContext.vehicle?.fuel?.freshness;
+  const fuelUsable = fuelFreshness === "live" || fuelFreshness === "held";
+  if (!isDemo && (activeTripContext.vehicle?.gps?.freshness !== "live" || !fuelUsable)) {
     return buildRecommendationView({
       tripContext: activeTripContext,
       status: "not_ready",
-      message: "Live GPS and fuel telemetry are required for recommendations.",
+      message: "Live GPS and a current fuel reading are required for recommendations.",
     });
   }
 

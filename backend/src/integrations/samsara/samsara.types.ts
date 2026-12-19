@@ -43,12 +43,18 @@ export type SamsaraFuelPercentStat = {
   value: number;
 };
 
+export type SamsaraEngineStateStat = {
+  time: string;
+  value: "Off" | "On" | "Idle";
+};
+
 export type SamsaraVehicleStats = {
   id: string;
   name: string;
   externalIds?: Record<string, string>;
   gps?: SamsaraGpsStat;
   fuelPercent?: SamsaraFuelPercentStat;
+  engineState?: SamsaraEngineStateStat;
 };
 
 export type SamsaraDriverVehicleAssignment = {

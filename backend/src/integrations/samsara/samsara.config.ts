@@ -21,3 +21,7 @@ export function getSamsaraRuntimeConfig() {
 export function getSamsaraTelemetryStaleMs() {
   return env.SAMSARA_TELEMETRY_STALE_MINUTES * 60 * 1000;
 }
+
+export function getSamsaraFuelHoldMs() {
+  return env.SAMSARA_FUEL_HOLD_HOURS * 60 * 60 * 1000;
+}

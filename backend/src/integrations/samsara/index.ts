@@ -1,4 +1,4 @@
-export { getSamsaraTelemetryStaleMs, isSamsaraConfigured } from "./samsara.config";
+export { getSamsaraFuelHoldMs, getSamsaraTelemetryStaleMs, isSamsaraConfigured } from "./samsara.config";
 export {
   getSamsaraDriverVehicleAssignments,
   getSamsaraVehicleStats,
