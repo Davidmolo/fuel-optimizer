@@ -34,6 +34,16 @@ export const text = {
       fuelNotLiveTitle: "Fuel not live",
       fuelNotLiveDetail: "Samsara fuel is not reporting a usable reading for this truck.",
       fuelNotLiveAction: "Check the Samsara device configuration or run Fleet sync.",
+      gpsStaleTitle: "GPS stale",
+      gpsStaleDetail:
+        "The truck is running or the last position is too old to trust for routing.",
+      gpsStaleAction:
+        "Confirm GPS in Samsara. A new position usually appears after the truck starts moving.",
+      gpsNotLiveTitle: "GPS not live",
+      gpsNotLiveDetail: "Samsara GPS is not reporting a usable position for this truck.",
+      gpsNotLiveAction: "Run Fleet sync and confirm the Samsara ELD device is online.",
+      routeGpsStaleHint:
+        "Dashed line shows geocoded stops only. Truck position is too old for a road route from GPS.",
     },
     assetSync: {
       button: "Sync Asset IDs",

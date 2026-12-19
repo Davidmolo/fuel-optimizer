@@ -38,6 +38,11 @@ export function hasLiveGps(trip: TripContext) {
   return hasTruckGps(trip) && trip.vehicle?.gps?.freshness === "live";
 }
 
+export function hasUsableGps(trip: TripContext) {
+  const freshness = trip.vehicle?.gps?.freshness;
+  return hasTruckGps(trip) && (freshness === "live" || freshness === "held");
+}
+
 export function hasLiveFuel(trip: TripContext) {
   return Boolean(trip.vehicle?.fuel && trip.vehicle.fuel.freshness === "live");
 }
@@ -52,7 +57,7 @@ function loadHasUpdatePrerequisites(trip: TripContext) {
     trip.linkage.hasDriver &&
     trip.linkage.hasTruckAssignment &&
     trip.linkage.hasFleetVehicle &&
-    hasLiveGps(trip) &&
+    hasUsableGps(trip) &&
     hasUsableFuel(trip) &&
     Boolean(trip.load.originCity && trip.load.destinationCity) &&
     Boolean(trip.copilot?.canSend)
@@ -75,9 +80,9 @@ export function loadNeedsAttention(trip: TripContext) {
 }
 
 export function hasPartialTelemetry(trip: TripContext) {
-  const gpsLive = hasLiveGps(trip);
+  const gpsUsable = hasUsableGps(trip);
   const fuelUsable = hasUsableFuel(trip);
-  return (gpsLive || fuelUsable) && !(gpsLive && fuelUsable);
+  return (gpsUsable || fuelUsable) && !(gpsUsable && fuelUsable);
 }
 
 export function canEstimateDrivingRoute(trip: TripContext) {
@@ -135,15 +140,21 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
       detail: "Fleet sync has not stored a GPS position for this truck yet.",
       action: "Run Fleet sync and confirm the Samsara ELD device is online.",
     });
-  } else if (vehicle && !hasLiveGps(trip)) {
+  } else if (vehicle && !hasUsableGps(trip)) {
     issues.push({
       key: vehicle.gps?.freshness === "stale" ? "stale-gps" : "gps-not-live",
-      title: vehicle.gps?.freshness === "stale" ? "GPS stale" : "GPS not live",
+      title:
+        vehicle.gps?.freshness === "stale"
+          ? text.tms.linkage.gpsStaleTitle
+          : text.tms.linkage.gpsNotLiveTitle,
       detail:
         vehicle.gps?.freshness === "stale"
-          ? "The last Samsara position is older than the freshness threshold."
-          : "Samsara GPS is not reporting a live position for this truck.",
-      action: "Run Fleet sync to refresh GPS.",
+          ? text.tms.linkage.gpsStaleDetail
+          : text.tms.linkage.gpsNotLiveDetail,
+      action:
+        vehicle.gps?.freshness === "stale"
+          ? text.tms.linkage.gpsStaleAction
+          : text.tms.linkage.gpsNotLiveAction,
     });
   }
 
@@ -331,7 +342,7 @@ export function getTripRouteMapHint(
   }
 
   if (trip.vehicle?.gps?.freshness === "stale") {
-    return "Dashed line shows geocoded stops only. Truck GPS is stale — run Fleet sync for a current road route.";
+    return text.tms.linkage.routeGpsStaleHint;
   }
 
   if (openStops === 0) {

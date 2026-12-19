@@ -4,12 +4,16 @@ import type {
   FleetGpsTelemetry,
   FleetMappingStatus,
 } from "../models/fleet-vehicle.model";
-import { getSamsaraFuelHoldMs } from "../../../integrations/samsara";
+import { getSamsaraFuelHoldMs, getSamsaraGpsHoldMs } from "../../../integrations/samsara";
 import { LOW_FUEL_PERCENT_THRESHOLD } from "../constants";
 
 export type TelemetryFreshness = "live" | "held" | "stale" | "missing";
 
 export function isUsableFuelFreshness(freshness: TelemetryFreshness | undefined) {
+  return freshness === "live" || freshness === "held";
+}
+
+export function isUsableGpsFreshness(freshness: TelemetryFreshness | undefined) {
   return freshness === "live" || freshness === "held";
 }
 
@@ -38,13 +42,27 @@ export type FleetVehicleView = {
   updatedAt: string;
 };
 
-function getGpsFreshness(recordedAt: Date | undefined, staleThresholdMs: number): TelemetryFreshness {
-  if (!recordedAt) {
+export function getGpsFreshness(
+  gps: FleetGpsTelemetry | undefined,
+  engine: FleetEngineStateTelemetry | undefined,
+  staleThresholdMs: number,
+  gpsHoldMs: number,
+  nowMs = Date.now(),
+): TelemetryFreshness {
+  if (!gps) {
     return "missing";
   }
 
-  const ageMs = Date.now() - recordedAt.getTime();
-  return ageMs <= staleThresholdMs ? "live" : "stale";
+  const ageMs = nowMs - gps.recordedAt.getTime();
+  if (ageMs <= staleThresholdMs) {
+    return "live";
+  }
+
+  if (engine?.state === "Off" && ageMs <= gpsHoldMs) {
+    return "held";
+  }
+
+  return "stale";
 }
 
 export function getFuelFreshness(
@@ -98,8 +116,9 @@ export function toFleetVehicleView(
   },
   staleThresholdMs: number,
   fuelHoldMs = getSamsaraFuelHoldMs(),
+  gpsHoldMs = getSamsaraGpsHoldMs(),
 ): FleetVehicleView {
-  const gpsFreshness = getGpsFreshness(vehicle.gps?.recordedAt, staleThresholdMs);
+  const gpsFreshness = getGpsFreshness(vehicle.gps, vehicle.engine, staleThresholdMs, gpsHoldMs);
   const fuelFreshness = getFuelFreshness(vehicle.fuel, vehicle.engine, staleThresholdMs, fuelHoldMs);
 
   return {

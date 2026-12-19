@@ -145,12 +145,14 @@ export async function getRecommendationForTruck(identifier: string, options: Get
   }
 
   const fuelFreshness = activeTripContext.vehicle?.fuel?.freshness;
+  const gpsFreshness = activeTripContext.vehicle?.gps?.freshness;
   const fuelUsable = fuelFreshness === "live" || fuelFreshness === "held";
-  if (!isDemo && (activeTripContext.vehicle?.gps?.freshness !== "live" || !fuelUsable)) {
+  const gpsUsable = gpsFreshness === "live" || gpsFreshness === "held";
+  if (!isDemo && (!gpsUsable || !fuelUsable)) {
     return buildRecommendationView({
       tripContext: activeTripContext,
       status: "not_ready",
-      message: "Live GPS and a current fuel reading are required for recommendations.",
+      message: "A current truck position and fuel reading are required for recommendations.",
     });
   }
 
