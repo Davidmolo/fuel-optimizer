@@ -54,6 +54,8 @@ export const text = {
       samsaraDetails: "Samsara details",
       customerFreight: "Customer & freight",
       stops: "Stops",
+      locationPending: "Location pending",
+      appt: "Appt",
       selectLoadTitle: "Select a load",
       selectLoadHint: "Pick a trip on the left to see its route and fuel plan.",
     },

@@ -1,11 +1,5 @@
 import TripLinkageAlerts from "@/components/tms/trip-linkage-alerts";
-import {
-  TripPanelCard,
-  TripPanelDisclosure,
-  TripPanelDivider,
-  TripPanelSection,
-  TripStat,
-} from "@/components/tms/trip-panel-primitives";
+import { TripPanelCard, TripPanelSection, TripStat } from "@/components/tms/trip-panel-primitives";
 import TripTelemetrySummary from "@/components/tms/trip-telemetry-summary";
 import { routeEnds } from "@/components/tms/trip-route-label";
 import { LoadStatusBadge } from "@/components/tms/trip-context-row";
@@ -13,7 +7,7 @@ import { text } from "@/constants/text";
 import { formatAppDateTime } from "@/lib/app-time";
 import { getTripLinkageIssues } from "@/lib/trip-linkage-status";
 import { cn } from "@/lib/utils";
-import type { TripContext } from "@/types/tms";
+import type { TripContext, TmsLoadDestination } from "@/types/tms";
 
 type TripContextDetailPanelProps = {
   trip: TripContext | null;
@@ -33,12 +27,42 @@ function DetailField({ label, value }: { label: string; value?: string | number 
   );
 }
 
-function FreightDetailRow({ label, value }: { label: string; value: string }) {
+function TripFreightSummary({
+  load,
+  driver,
+}: {
+  load: TripContext["load"];
+  driver: TripContext["driver"];
+}) {
+  const panel = text.tms.tripPanel;
+  const headline = [load.commodity, load.equipment].filter(Boolean).join(" · ");
+  const rows = [
+    load.customerName ? { label: panel.customer, value: load.customerName } : null,
+    load.customerLoad ? { label: panel.customerLoad, value: load.customerLoad } : null,
+    driver?.team ? { label: panel.driverTeam, value: driver.team } : null,
+  ].filter((row): row is { label: string; value: string } => Boolean(row));
+
+  if (!headline && rows.length === 0) {
+    return null;
+  }
+
   return (
-    <>
-      <dt className="text-[11px] text-muted">{label}</dt>
-      <dd className="truncate text-xs font-medium text-foreground">{value}</dd>
-    </>
+    <TripPanelCard>
+      <TripPanelSection>
+        <p className="section-label mb-2">{panel.customerFreight}</p>
+        {headline ? <p className="text-sm font-semibold leading-snug text-foreground">{headline}</p> : null}
+        {rows.length > 0 ? (
+          <ul className={cn("space-y-1.5", headline && "mt-2.5")}>
+            {rows.map((row) => (
+              <li key={row.label} className="grid grid-cols-[minmax(0,42%)_minmax(0,1fr)] gap-x-2 text-xs leading-snug">
+                <span className="text-muted">{row.label}</span>
+                <span className="truncate text-right font-medium text-foreground">{row.value}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </TripPanelSection>
+    </TripPanelCard>
   );
 }
 
@@ -49,22 +73,6 @@ export function TripSidePanelTripContent({ trip }: { trip: TripContext }) {
   const loadId = String(load.companyLoad || load.openroadLoadId);
   const driverLabel = driver?.displayName || panel.unassigned;
   const truckLabel = load.truckUnit ? String(load.truckUnit) : panel.noTruck;
-
-  const freightRows = [
-    load.customerLoad ? { label: panel.customerLoad, value: load.customerLoad } : null,
-    driver?.team ? { label: panel.driverTeam, value: driver.team } : null,
-    load.customerName ? { label: panel.customer, value: load.customerName } : null,
-    load.commodity ? { label: panel.commodity, value: load.commodity } : null,
-    load.equipment ? { label: panel.equipment, value: load.equipment } : null,
-  ].filter((row): row is { label: string; value: string } => Boolean(row));
-
-  const freightPreview = [
-    load.commodity,
-    load.equipment,
-    load.customerName,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   return (
     <div className="space-y-3 px-3 py-3">
@@ -78,29 +86,17 @@ export function TripSidePanelTripContent({ trip }: { trip: TripContext }) {
             <TripStat label={panel.driver} value={driverLabel} />
           </div>
         </TripPanelSection>
-
-        {freightRows.length > 0 ? (
-          <>
-            <TripPanelDivider />
-            <TripPanelDisclosure summary={panel.customerFreight} preview={freightPreview || undefined} defaultOpen={false}>
-              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
-                {freightRows.map((row) => (
-                  <FreightDetailRow key={row.label} label={row.label} value={row.value} />
-                ))}
-              </dl>
-            </TripPanelDisclosure>
-          </>
-        ) : null}
-
-        {load.destinations.length > 0 ? (
-          <>
-            <TripPanelDivider />
-            <TripPanelSection className="pb-3">
-              <TripStopTimeline trip={trip} compact embedded />
-            </TripPanelSection>
-          </>
-        ) : null}
       </TripPanelCard>
+
+      <TripFreightSummary load={load} driver={driver} />
+
+      {load.destinations.length > 0 ? (
+        <TripPanelCard>
+          <TripPanelSection className="pb-3">
+            <TripStopTimeline trip={trip} compact embedded />
+          </TripPanelSection>
+        </TripPanelCard>
+      ) : null}
 
       <TripTelemetrySummary vehicle={vehicle} variant="glance" />
     </div>
@@ -168,17 +164,83 @@ export function TripWorkspaceHeader({
   );
 }
 
-function formatAppointment(value?: string) {
+function humanizeStopType(stopType: string) {
+  return stopType
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+function formatStopAppointment(value?: string) {
   if (!value) {
     return null;
   }
 
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (dateOnly) {
+    return `${dateOnly[2]}/${dateOnly[3]}/${dateOnly[1].slice(2)}`;
   }
 
-  return formatAppDateTime(value);
+  const formatted = formatAppDateTime(value);
+  return formatted === "—" ? null : formatted;
+}
+
+function StopTimelineItem({
+  destination,
+  isLast,
+  isActive,
+  dense,
+}: {
+  destination: TmsLoadDestination;
+  isLast: boolean;
+  isActive: boolean;
+  dense?: boolean;
+}) {
+  const panel = text.tms.tripPanel;
+  const place = [destination.city, destination.stateCode].filter(Boolean).join(", ");
+  const appointment = formatStopAppointment(destination.appointmentDate);
+  const stopLabel = humanizeStopType(destination.stopType);
+
+  return (
+    <li className="flex gap-2">
+      <div className="flex flex-col items-center pt-0.5">
+        <span
+          className={cn(
+            "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+            destination.completed && "bg-surface-muted text-muted ring-1 ring-border/80",
+            !destination.completed && isActive && "bg-primary text-white",
+            !destination.completed && !isActive && "bg-background text-muted ring-1 ring-border/80",
+          )}
+        >
+          {destination.position}
+        </span>
+        {!isLast ? <span className="my-1 w-px min-h-4 flex-1 bg-border/70" aria-hidden /> : null}
+      </div>
+      <div className={cn("min-w-0 flex-1", !isLast && "pb-0.5")}>
+        <p className="text-[10px] font-medium tracking-wide text-muted uppercase">{stopLabel}</p>
+        {destination.companyName ? (
+          <p
+            className={cn(
+              "mt-0.5 text-xs font-semibold leading-snug text-foreground",
+              dense && "line-clamp-2",
+              destination.completed && "font-medium text-muted",
+            )}
+          >
+            {destination.companyName}
+          </p>
+        ) : null}
+        <p className={cn("mt-0.5 text-[11px] leading-snug text-muted", destination.completed && "opacity-90")}>
+          {place || panel.locationPending}
+        </p>
+        {appointment ? (
+          <p className="mt-0.5 text-[11px] text-muted">
+            {panel.appt}{" "}
+            <span className="font-medium text-foreground/90">{appointment}</span>
+          </p>
+        ) : null}
+      </div>
+    </li>
+  );
 }
 
 export function TripStopTimeline({
@@ -195,51 +257,23 @@ export function TripStopTimeline({
     return null;
   }
 
+  const nextStopIndex = stops.findIndex((stop) => !stop.completed);
+  const dense = compact || embedded;
+
   return (
     <div className={compact && !embedded ? undefined : !embedded ? "mt-2" : undefined}>
       <p className={cn("section-label", embedded ? "mb-2" : "mb-0")}>{text.tms.tripPanel.stops}</p>
-      <div className={embedded ? undefined : "mt-2"}>
-        {stops.map((destination, index) => {
-          const appointment = formatAppointment(destination.appointmentDate);
-          const place = [destination.city, destination.stateCode].filter(Boolean).join(", ");
-
-          return (
-            <div key={`${trip.load.openroadLoadId}-${destination.position}`} className="flex gap-2.5">
-              <div className="flex flex-col items-center">
-                <span
-                  className={cn(
-                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white",
-                    destination.completed ? "bg-nav-icon" : "bg-primary",
-                  )}
-                >
-                  {destination.position}
-                </span>
-                {index < stops.length - 1 ? <span className="my-1 w-px min-h-3 flex-1 bg-border" /> : null}
-              </div>
-              <div className={cn("min-w-0 flex-1", index < stops.length - 1 && "pb-2.5")}>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-sm font-medium capitalize text-foreground">
-                    {destination.stopType.replaceAll("_", " ")}
-                    {destination.companyName ? ` · ${destination.companyName}` : ""}
-                  </p>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium",
-                      destination.completed ? "bg-surface-muted text-muted" : "bg-primary/10 text-primary",
-                    )}
-                  >
-                    {destination.completed ? "Done" : "Next"}
-                  </span>
-                </div>
-                <p className="mt-0.5 truncate text-xs text-muted">
-                  {place || "Location pending"}
-                  {appointment ? ` · ${appointment}` : ""}
-                </p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <ol className={cn("list-none", embedded ? "space-y-3" : "mt-2 space-y-3")}>
+        {stops.map((destination, index) => (
+          <StopTimelineItem
+            key={`${trip.load.openroadLoadId}-${destination.position}`}
+            destination={destination}
+            isLast={index === stops.length - 1}
+            isActive={index === nextStopIndex}
+            dense={dense}
+          />
+        ))}
+      </ol>
     </div>
   );
 }
