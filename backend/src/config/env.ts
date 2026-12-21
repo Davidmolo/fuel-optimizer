@@ -41,6 +41,10 @@ const envSchema = z.object({
     .string()
     .url()
     .default("https://tripmanagement.trimblemaps.com/api"),
+  TRIMBLE_ACCOUNT_MANAGER_API_BASE_URL: z
+    .string()
+    .url()
+    .default("https://accounts-api.trimblemaps.com/api/v1"),
   TRIMBLE_API_KEY: z.string().min(1).optional(),
   // Optional Trimble Trip Management identity fields. Trimble usually resolves
   // these from the API key, but they can be supplied explicitly when Trimble

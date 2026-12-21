@@ -82,14 +82,16 @@ export type TripContextVehicleView = {
   fleetVehicleId?: string;
   samsaraId?: string;
   unitNumber?: string;
+  vin?: string;
+  vinConflictUnits?: string[];
   mappingStatus?: FleetMappingStatus;
   fuelTankCapacityGallons?: number;
   trimbleAssetId?: string;
   tripManagementEnabled?: boolean;
   copilotStatus?: string;
   dispatcherName?: string;
-  gps?: FleetGpsTelemetry & { freshness: TelemetryFreshness };
-  fuel?: FleetFuelTelemetry & { freshness: TelemetryFreshness; isLow: boolean };
+  gps?: FleetGpsTelemetry & { freshness: TelemetryFreshness; staleDetail?: string };
+  fuel?: FleetFuelTelemetry & { freshness: TelemetryFreshness; isLow: boolean; staleDetail?: string };
   engine?: FleetEngineStateTelemetry;
 };
 

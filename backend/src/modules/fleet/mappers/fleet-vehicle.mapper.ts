@@ -35,8 +35,8 @@ export type FleetVehicleView = {
   tripManagementEnabled?: boolean;
   copilotStatus?: string;
   dispatcherName?: string;
-  gps?: FleetGpsTelemetry & { freshness: TelemetryFreshness };
-  fuel?: FleetFuelTelemetry & { freshness: TelemetryFreshness; isLow: boolean };
+  gps?: FleetGpsTelemetry & { freshness: TelemetryFreshness; staleDetail?: string };
+  fuel?: FleetFuelTelemetry & { freshness: TelemetryFreshness; isLow: boolean; staleDetail?: string };
   registrySyncedAt?: string;
   telemetrySyncedAt?: string;
   updatedAt: string;
@@ -63,6 +63,63 @@ export function getGpsFreshness(
   }
 
   return "stale";
+}
+
+function formatTelemetryAge(ageMs: number) {
+  const minutes = Math.max(1, Math.round(ageMs / 60_000));
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return remainder > 0 ? `${hours}h ${remainder}m` : `${hours}h`;
+}
+
+export function describeGpsStaleDetail(
+  gps: FleetGpsTelemetry,
+  engine: FleetEngineStateTelemetry | undefined,
+  staleThresholdMs: number,
+  gpsHoldMs: number,
+  nowMs = Date.now(),
+) {
+  const ageMs = nowMs - gps.recordedAt.getTime();
+  const ageLabel = formatTelemetryAge(ageMs);
+  const staleMinutes = Math.round(staleThresholdMs / 60_000);
+  const holdHours = Math.round(gpsHoldMs / 3_600_000);
+
+  if (engine?.state === "On" || engine?.state === "Idle") {
+    return `Last position ${ageLabel} ago with engine ${engine.state}. Samsara should update within ${staleMinutes} min while the truck is running.`;
+  }
+
+  if (engine?.state === "Off") {
+    return `Last position ${ageLabel} ago with engine Off. GPS is held up to ${holdHours}h after the last fix, then treated as stale.`;
+  }
+
+  return `Last position ${ageLabel} ago. Engine state is unknown, so GPS is stale after ${staleMinutes} min without a new fix.`;
+}
+
+export function describeFuelStaleDetail(
+  fuel: FleetFuelTelemetry,
+  engine: FleetEngineStateTelemetry | undefined,
+  staleThresholdMs: number,
+  fuelHoldMs: number,
+  nowMs = Date.now(),
+) {
+  const ageMs = nowMs - fuel.recordedAt.getTime();
+  const ageLabel = formatTelemetryAge(ageMs);
+  const staleMinutes = Math.round(staleThresholdMs / 60_000);
+  const holdHours = Math.round(fuelHoldMs / 3_600_000);
+
+  if (engine?.state === "On" || engine?.state === "Idle") {
+    return `Last fuel reading ${fuel.percent}% from ${ageLabel} ago with engine ${engine.state}. Expect updates within ${staleMinutes} min while running.`;
+  }
+
+  if (engine?.state === "Off") {
+    return `Last fuel reading ${fuel.percent}% from ${ageLabel} ago with engine Off. Fuel is held up to ${holdHours}h, then treated as stale.`;
+  }
+
+  return `Last fuel reading ${fuel.percent}% from ${ageLabel} ago. Engine state is unknown; fuel is stale after ${staleMinutes} min.`;
 }
 
 export function getFuelFreshness(
@@ -146,6 +203,10 @@ export function toFleetVehicleView(
       ? {
           ...vehicle.gps,
           freshness: gpsFreshness,
+          staleDetail:
+            gpsFreshness === "stale"
+              ? describeGpsStaleDetail(vehicle.gps, vehicle.engine, staleThresholdMs, gpsHoldMs)
+              : undefined,
         }
       : undefined,
     fuel: vehicle.fuel
@@ -153,6 +214,10 @@ export function toFleetVehicleView(
           ...vehicle.fuel,
           freshness: fuelFreshness,
           isLow: vehicle.fuel.percent <= LOW_FUEL_PERCENT_THRESHOLD,
+          staleDetail:
+            fuelFreshness === "stale"
+              ? describeFuelStaleDetail(vehicle.fuel, vehicle.engine, staleThresholdMs, fuelHoldMs)
+              : undefined,
         }
       : undefined,
     registrySyncedAt: vehicle.registrySyncedAt?.toISOString(),

@@ -187,6 +187,38 @@ async function findFleetVehicle(identifier: string) {
   }).lean();
 }
 
+async function buildVinConflictUnitsByVin(): Promise<Map<string, string[]>> {
+  const vehicles = await FleetVehicleModel.find({ vin: { $exists: true, $ne: "" } })
+    .select("vin unitNumber samsaraId")
+    .lean();
+
+  const unitsByVin = new Map<string, Set<string>>();
+  for (const vehicle of vehicles) {
+    const vinKey = normalizeVin(vehicle.vin);
+    if (!vinKey) {
+      continue;
+    }
+
+    const label = vehicle.unitNumber?.trim() || vehicle.samsaraId?.trim();
+    if (!label) {
+      continue;
+    }
+
+    const existing = unitsByVin.get(vinKey) ?? new Set<string>();
+    existing.add(label);
+    unitsByVin.set(vinKey, existing);
+  }
+
+  const conflicts = new Map<string, string[]>();
+  for (const [vin, labels] of unitsByVin) {
+    if (labels.size > 1) {
+      conflicts.set(vin, [...labels].sort());
+    }
+  }
+
+  return conflicts;
+}
+
 async function findFleetVehicleForLoad(load: { openroadTruckId?: number; samsaraVehicleId?: string }) {
   if (!load.openroadTruckId && !load.samsaraVehicleId) {
     return null;
@@ -258,12 +290,19 @@ function toTripVehicleView(
   fleetVehicle: NonNullable<Awaited<ReturnType<typeof findFleetVehicleForLoad>>>,
   staleThresholdMs: number,
   openroadManagerName?: string | null,
+  vinConflictUnitsByVin?: Map<string, string[]>,
 ) {
   const fleetView = toFleetVehicleView(fleetVehicle, staleThresholdMs);
+  const vinKey = normalizeVin(fleetView.vin);
+  const vinConflictUnits =
+    fleetVehicle.mappingStatus === "conflict" && vinKey ? vinConflictUnitsByVin?.get(vinKey) : undefined;
+
   return {
     fleetVehicleId: fleetView.id,
     samsaraId: fleetView.samsaraId,
     unitNumber: fleetView.unitNumber,
+    vin: fleetView.vin,
+    vinConflictUnits,
     mappingStatus: fleetVehicle.mappingStatus,
     fuelTankCapacityGallons: fleetView.fuelTankCapacityGallons,
     trimbleAssetId: fleetView.trimbleAssetId,
@@ -287,6 +326,7 @@ async function buildTripContextForLoad(loadId: string): Promise<TripContextView>
   }
 
   const staleThresholdMs = getSamsaraTelemetryStaleMs();
+  const vinConflictUnitsByVin = await buildVinConflictUnitsByVin();
   const loadView = toTmsLoadView(load);
 
   let driver: TmsDriverView | undefined;
@@ -302,7 +342,7 @@ async function buildTripContextForLoad(loadId: string): Promise<TripContextView>
   let vehicle;
   const fleetVehicle = await findFleetVehicleForLoad(load);
   if (fleetVehicle) {
-    vehicle = toTripVehicleView(fleetVehicle, staleThresholdMs, openroadManagerName);
+    vehicle = toTripVehicleView(fleetVehicle, staleThresholdMs, openroadManagerName, vinConflictUnitsByVin);
   }
 
   const hasDriver = Boolean(driver);
@@ -411,6 +451,7 @@ export async function listTripContexts(actor?: FleetScopeActor | null) {
 
   const loads = await TmsLoadModel.find(loadFilter).sort({ updatedAt: -1 }).lean();
   const staleThresholdMs = getSamsaraTelemetryStaleMs();
+  const vinConflictUnitsByVin = await buildVinConflictUnitsByVin();
 
   const driverIds = loads.map((load) => load.primaryDriverId).filter((id): id is number => Boolean(id));
   const truckIds = loads.map((load) => load.openroadTruckId).filter((id): id is number => Boolean(id));
@@ -463,7 +504,7 @@ export async function listTripContexts(actor?: FleetScopeActor | null) {
         ? vehiclesBySamsaraId.get(load.samsaraVehicleId)
         : undefined;
     const vehicle = fleetVehicle
-      ? toTripVehicleView(fleetVehicle, staleThresholdMs, driverDoc?.openroadManagerName)
+      ? toTripVehicleView(fleetVehicle, staleThresholdMs, driverDoc?.openroadManagerName, vinConflictUnitsByVin)
       : undefined;
 
     const hasDriver = Boolean(driverDoc);

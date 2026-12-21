@@ -178,17 +178,22 @@ async function main() {
     }
   }
 
-  // Compare with CSV asset ids if we got a user list
-  const usersGet = await amsFetch(token, "GET", "/users");
-  let apiAssetIds: string[] = [];
-  if (Array.isArray(usersGet.body)) {
-    apiAssetIds = usersGet.body
-      .map((u) => {
-        const r = u as Record<string, unknown>;
-        return String(r.externalId ?? r.assetId ?? r.vehicleId ?? r.id ?? "").trim();
-      })
-      .filter(Boolean);
+  const allUsers: Record<string, unknown>[] = [];
+  const limit = 100;
+  for (let offset = 0; offset < 500; offset += limit) {
+    const page = await amsFetch(token, "GET", `/users?limit=${limit}&offset=${offset}`);
+    const obj = page.body as { data?: Record<string, unknown>[]; unfilteredSize?: number } | null;
+  const chunk = obj?.data ?? [];
+    if (offset === 0 && obj?.unfilteredSize != null) {
+      console.log("\n/users unfilteredSize:", obj.unfilteredSize);
+    }
+    allUsers.push(...chunk);
+    if (chunk.length < limit) break;
   }
+
+  const apiAssetIds = allUsers
+    .map((u) => String(u.externalId ?? "").trim())
+    .filter(Boolean);
 
   if (apiAssetIds.length > 0) {
     const csvPath = path.resolve(__dirname, "../../Docs/Assets-v3.csv");

@@ -1,10 +1,10 @@
 import { connectDatabase } from "../src/config/database";
-import { syncCopilotAssetsFromExport } from "../src/modules/fleet/services/copilot-assets-sync.service";
+import { syncCopilotAssetsFromAccountManager } from "../src/modules/fleet/services/copilot-assets-sync.service";
 import mongoose from "mongoose";
 
 async function main() {
   await connectDatabase();
-  const result = await syncCopilotAssetsFromExport();
+  const result = await syncCopilotAssetsFromAccountManager();
   console.log(
     JSON.stringify(
       {

@@ -1,12 +1,55 @@
 import { text } from "@/constants/text";
-import type { TripContext, TmsLoadDestination } from "@/types/tms";
+import { formatFleetRelativeAge, formatFleetTimestamp } from "@/lib/fleet-utils";
+import type { TripContext, TmsLoadDestination, TripContextVehicle } from "@/types/tms";
 
 export type TripLinkageIssue = {
   key: string;
   title: string;
   detail: string;
+  facts?: string[];
   action: string;
 };
+
+function formatGpsPlace(vehicle: TripContextVehicle) {
+  const gps = vehicle.gps;
+  if (!gps) {
+    return undefined;
+  }
+
+  return (
+    gps.formattedLocation ||
+    `${gps.latitude.toFixed(4)}, ${gps.longitude.toFixed(4)}`
+  );
+}
+
+function telemetryReadingFact(recordedAt?: string, place?: string) {
+  if (!recordedAt) {
+    return undefined;
+  }
+
+  const when = `${formatFleetRelativeAge(recordedAt)} (${formatFleetTimestamp(recordedAt)})`;
+  return place ? `${when} · ${place}` : when;
+}
+
+function engineFact(vehicle?: TripContextVehicle) {
+  if (!vehicle?.engine) {
+    return undefined;
+  }
+
+  return `Engine ${vehicle.engine.state}`;
+}
+
+function formatVinConflictDetail(truckUnit: string | undefined, vehicle: TripContextVehicle) {
+  const units = vehicle.vinConflictUnits ?? [];
+  const truckLabel = truckUnit ? `Open Road truck ${truckUnit}` : "This Open Road truck";
+  const unitList = units.length > 0 ? units.join(", ") : "unknown Samsara units";
+
+  if (vehicle.vin) {
+    return `${truckLabel} shares VIN ${vehicle.vin} with ${units.length || "multiple"} Samsara records (${unitList}).`;
+  }
+
+  return `${truckLabel} matches ${units.length || "multiple"} Samsara vehicles by VIN (${unitList}).`;
+}
 
 function isValidCoordinate(lat?: number, lng?: number): boolean {
   return (
@@ -120,6 +163,7 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
       key: "no-fleet-link",
       title: "No Samsara link",
       detail: `Truck ${load.truckUnit} is not matched to a Samsara vehicle in this app.`,
+      facts: load.openroadTruckId ? [`Open Road truck id ${load.openroadTruckId}`] : undefined,
       action: "Run TMS sync and Fleet sync. Confirm the truck VIN matches between Open Road and Samsara.",
     });
   }
@@ -128,8 +172,9 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
     issues.push({
       key: "mapping-conflict",
       title: "VIN conflict",
-      detail: "Multiple Samsara vehicles match this Open Road truck VIN.",
-      action: "Resolve duplicate VIN matches in fleet records before using telemetry.",
+      detail: formatVinConflictDetail(load.truckUnit, vehicle),
+      facts: vehicle.samsaraId ? [`Primary Samsara id ${vehicle.samsaraId}`] : undefined,
+      action: "Remove or merge duplicate Samsara vehicles with the same VIN, then run TMS and Fleet sync.",
     });
   }
 
@@ -137,24 +182,23 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
     issues.push({
       key: "no-gps",
       title: "No GPS",
-      detail: "Fleet sync has not stored a GPS position for this truck yet.",
+      detail: `Fleet sync has no GPS position stored for Samsara unit ${vehicle.unitNumber || "unknown"}.`,
+      facts: [vehicle.samsaraId ? `Samsara id ${vehicle.samsaraId}` : undefined, engineFact(vehicle)].filter(
+        (fact): fact is string => Boolean(fact),
+      ),
       action: "Run Fleet sync and confirm the Samsara ELD device is online.",
     });
   } else if (vehicle && !hasUsableGps(trip)) {
+    const stale = vehicle.gps?.freshness === "stale";
     issues.push({
-      key: vehicle.gps?.freshness === "stale" ? "stale-gps" : "gps-not-live",
-      title:
-        vehicle.gps?.freshness === "stale"
-          ? text.tms.linkage.gpsStaleTitle
-          : text.tms.linkage.gpsNotLiveTitle,
-      detail:
-        vehicle.gps?.freshness === "stale"
-          ? text.tms.linkage.gpsStaleDetail
-          : text.tms.linkage.gpsNotLiveDetail,
-      action:
-        vehicle.gps?.freshness === "stale"
-          ? text.tms.linkage.gpsStaleAction
-          : text.tms.linkage.gpsNotLiveAction,
+      key: stale ? "stale-gps" : "gps-not-live",
+      title: stale ? text.tms.linkage.gpsStaleTitle : text.tms.linkage.gpsNotLiveTitle,
+      detail: vehicle.gps?.staleDetail ?? (stale ? text.tms.linkage.gpsStaleDetail : text.tms.linkage.gpsNotLiveDetail),
+      facts: [
+        telemetryReadingFact(vehicle.gps?.recordedAt, formatGpsPlace(vehicle)),
+        engineFact(vehicle),
+      ].filter((fact): fact is string => Boolean(fact)),
+      action: stale ? text.tms.linkage.gpsStaleAction : text.tms.linkage.gpsNotLiveAction,
     });
   }
 
@@ -162,24 +206,24 @@ export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
     issues.push({
       key: "no-fuel",
       title: "No fuel data",
-      detail: "This truck is not reporting fuelPercents in Samsara.",
+      detail: `Samsara unit ${vehicle.unitNumber || "unknown"} is not reporting fuelPercents.`,
+      facts: [engineFact(vehicle)].filter((fact): fact is string => Boolean(fact)),
       action: "Check the Samsara device configuration or run Fleet sync.",
     });
   } else if (vehicle && !hasUsableFuel(trip)) {
+    const stale = vehicle.fuel?.freshness === "stale";
     issues.push({
-      key: vehicle.fuel?.freshness === "stale" ? "stale-fuel" : "fuel-not-live",
-      title:
-        vehicle.fuel?.freshness === "stale"
-          ? text.tms.linkage.fuelStaleTitle
-          : text.tms.linkage.fuelNotLiveTitle,
+      key: stale ? "stale-fuel" : "fuel-not-live",
+      title: stale ? text.tms.linkage.fuelStaleTitle : text.tms.linkage.fuelNotLiveTitle,
       detail:
-        vehicle.fuel?.freshness === "stale"
-          ? text.tms.linkage.fuelStaleDetail
-          : text.tms.linkage.fuelNotLiveDetail,
-      action:
-        vehicle.fuel?.freshness === "stale"
-          ? text.tms.linkage.fuelStaleAction
-          : text.tms.linkage.fuelNotLiveAction,
+        vehicle.fuel?.staleDetail ?? (stale ? text.tms.linkage.fuelStaleDetail : text.tms.linkage.fuelNotLiveDetail),
+      facts: [
+        vehicle.fuel
+          ? telemetryReadingFact(vehicle.fuel.recordedAt, `${vehicle.fuel.percent}% fuel`)
+          : undefined,
+        engineFact(vehicle),
+      ].filter((fact): fact is string => Boolean(fact)),
+      action: stale ? text.tms.linkage.fuelStaleAction : text.tms.linkage.fuelNotLiveAction,
     });
   }
 

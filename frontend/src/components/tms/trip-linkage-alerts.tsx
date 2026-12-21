@@ -25,6 +25,14 @@ export default function TripLinkageAlerts({ issues, compact = false }: TripLinka
             <p className={cn("mt-0.5 leading-snug text-muted", compact ? "text-[11px]" : "text-xs")}>
               {issue.detail}
             </p>
+            {issue.facts?.map((fact) => (
+              <p
+                key={fact}
+                className={cn("mt-0.5 leading-snug text-foreground/75", compact ? "text-[11px]" : "text-xs")}
+              >
+                {fact}
+              </p>
+            ))}
             <p className={cn("mt-1 leading-snug text-foreground/90", compact ? "text-[11px]" : "text-xs")}>
               {issue.action}
             </p>

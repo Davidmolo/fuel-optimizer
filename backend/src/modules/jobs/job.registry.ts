@@ -125,6 +125,17 @@ export const JOB_DEFINITIONS: JobDefinition[] = [
     scheduled: true,
   },
   {
+    id: "trimble.copilot-assets",
+    name: "Trimble CoPilot asset IDs",
+    description:
+      "Account Manager tablet list mapped to fleet unit numbers (trimbleAssetId / tspDriverId).",
+    cron: "11 */6 * * *",
+    cadenceLabel: "Every 6 hours",
+    timeoutMs: 120_000,
+    priority: 45,
+    scheduled: true,
+  },
+  {
     id: "partner-prices.activate",
     name: "Arizona fuel prices",
     description: "Activate held partner price sheets when their effective date is today in Arizona.",

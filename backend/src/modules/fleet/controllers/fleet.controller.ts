@@ -6,7 +6,7 @@ import { runManualJob } from "../../jobs/jobs.service";
 import { getFleetVehicle, listFleetVehicles } from "../services/fleet-query.service";
 import {
   importCopilotAssetsCsvAndSync,
-  syncCopilotAssetsFromExport,
+  syncCopilotAssetsFromAccountManager,
 } from "../services/copilot-assets-sync.service";
 
 const copilotAssetsUpload = multer({
@@ -81,12 +81,12 @@ export async function uploadCopilotAssetsCsvController(req: Request, res: Respon
 }
 
 export async function syncCopilotAssetsController(_req: Request, res: Response) {
-  const data = await syncCopilotAssetsFromExport();
+  const data = await syncCopilotAssetsFromAccountManager();
 
   return res.status(200).json({
     success: true,
     message:
-      "CoPilot asset mapping updated on matching fleet vehicles. No trips were planned or dispatched.",
+      "CoPilot asset mapping updated from Trimble Account Manager. No trips were planned or dispatched.",
     data,
   });
 }

@@ -8,7 +8,9 @@ import {
   syncRelayTransactions,
   syncStationsFromRelay,
 } from "../station/services/station-sync.service";
+import { isAccountManagerConfigured } from "../../integrations/account-manager";
 import { isTripManagementConfigured } from "../../integrations/trip-management";
+import { syncCopilotAssetsFromAccountManager } from "../fleet/services/copilot-assets-sync.service";
 import { runTablet999AutoSend } from "../copilot-lab/copilot-lab-automation.service";
 import {
   syncTmsActiveLoads,
@@ -121,6 +123,18 @@ const handlers: Record<JobId, JobHandler> = {
       throw new SkipJobError("Trimble Trip Management is not configured");
     }
     return refreshActiveTrimbleTripFuelStopStatuses();
+  },
+  async "trimble.copilot-assets"() {
+    if (!isAccountManagerConfigured()) {
+      throw new SkipJobError("Trimble Account Manager is not configured");
+    }
+    const result = await syncCopilotAssetsFromAccountManager();
+    return {
+      exportCount: result.exportCount,
+      matchedCount: result.matchedCount,
+      updatedCount: result.updatedCount,
+      unmatchedCount: result.unmatched.length,
+    };
   },
   async "partner-prices.activate"() {
     return activateDuePartnerPricesAndInbox();

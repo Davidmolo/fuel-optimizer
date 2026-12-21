@@ -1,5 +1,5 @@
 import TripLinkageAlerts from "@/components/tms/trip-linkage-alerts";
-import { TripPanelCard, TripPanelSection, TripStat } from "@/components/tms/trip-panel-primitives";
+import { TripPanelCard, TripPanelDivider, TripPanelSection, TripStat } from "@/components/tms/trip-panel-primitives";
 import TripTelemetrySummary from "@/components/tms/trip-telemetry-summary";
 import { routeEnds } from "@/components/tms/trip-route-label";
 import { LoadStatusBadge } from "@/components/tms/trip-context-row";
@@ -86,6 +86,12 @@ export function TripSidePanelTripContent({ trip }: { trip: TripContext }) {
             <TripStat label={panel.driver} value={driverLabel} />
           </div>
         </TripPanelSection>
+        {vehicle ? (
+          <>
+            <TripPanelDivider />
+            <TripTelemetrySummary vehicle={vehicle} variant="glance" embedded />
+          </>
+        ) : null}
       </TripPanelCard>
 
       <TripFreightSummary load={load} driver={driver} />
@@ -97,8 +103,6 @@ export function TripSidePanelTripContent({ trip }: { trip: TripContext }) {
           </TripPanelSection>
         </TripPanelCard>
       ) : null}
-
-      <TripTelemetrySummary vehicle={vehicle} variant="glance" />
     </div>
   );
 }

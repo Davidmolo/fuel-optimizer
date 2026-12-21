@@ -23,6 +23,7 @@ export type JobId =
   | "relay.drivers"
   | "relay.full"
   | "trimble.trip-status"
+  | "trimble.copilot-assets"
   | "copilot-lab.auto-send"
   | "partner-prices.activate";
 

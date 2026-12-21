@@ -82,11 +82,15 @@ export const text = {
     assetSync: {
       button: "Sync Asset IDs",
       tooltip:
-        "Upload the Account Manager CSV export to map CoPilot Asset IDs onto truck unit numbers. Does not send trips.",
-      modalTitle: "Sync Asset IDs",
-      modalSubtitle: "Upload the CoPilot Account Manager CSV export (for example Assets-v3.csv).",
+        "Pull CoPilot tablets from Trimble Account Manager and map Asset IDs onto truck unit numbers. Does not send trips.",
+      syncing: "Syncing from Trimble...",
+      syncError: "Failed to sync asset IDs from Trimble",
+      csvFallback: "Upload CSV",
+      modalTitle: "Upload Account Manager CSV",
+      modalSubtitle:
+        "Fallback only — use when Trimble API sync is unavailable. Upload a CoPilot Account Manager export (for example Assets-v3.csv).",
       chooseFile: "Choose a CSV file from Account Manager.",
-      upload: "Update asset IDs",
+      upload: "Update from CSV",
       uploading: "Updating asset IDs...",
       cancel: "Cancel",
       dropZoneHint: "Drag and drop your CSV file here, or",
@@ -97,7 +101,7 @@ export const text = {
       removeFile: "Remove",
       uploadError: "Failed to update asset IDs",
       success: (matched: number, exportCount: number, skipped: number) =>
-        `Updated ${matched} truck${matched === 1 ? "" : "s"} from ${exportCount} CSV row${exportCount === 1 ? "" : "s"}.${skipped > 0 ? ` ${skipped} row${skipped === 1 ? "" : "s"} skipped or unmatched.` : ""}`,
+        `Updated ${matched} truck${matched === 1 ? "" : "s"} from ${exportCount} Account Manager asset${exportCount === 1 ? "" : "s"}.${skipped > 0 ? ` ${skipped} asset${skipped === 1 ? "" : "s"} skipped or unmatched.` : ""}`,
     },
   },
   settings: {

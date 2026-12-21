@@ -80,6 +80,8 @@ export type TripContextVehicle = {
   fleetVehicleId?: string;
   samsaraId?: string;
   unitNumber?: string;
+  vin?: string;
+  vinConflictUnits?: string[];
   mappingStatus?: "linked" | "samsara_only" | "openroad_only" | "conflict";
   trimbleAssetId?: string;
   tripManagementEnabled?: boolean;
@@ -91,12 +93,14 @@ export type TripContextVehicle = {
     formattedLocation?: string;
     freshness: "live" | "held" | "stale" | "missing";
     recordedAt: string;
+    staleDetail?: string;
   };
   fuel?: {
     percent: number;
     freshness: "live" | "held" | "stale" | "missing";
     isLow: boolean;
     recordedAt: string;
+    staleDetail?: string;
   };
   engine?: {
     state: "Off" | "On" | "Idle";
