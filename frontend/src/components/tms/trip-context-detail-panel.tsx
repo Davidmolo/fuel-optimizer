@@ -89,7 +89,7 @@ export function TripSidePanelTripContent({ trip }: { trip: TripContext }) {
         {vehicle ? (
           <>
             <TripPanelDivider />
-            <TripTelemetrySummary vehicle={vehicle} variant="glance" embedded />
+            <TripTelemetrySummary vehicle={vehicle} variant="glance" />
           </>
         ) : null}
       </TripPanelCard>
