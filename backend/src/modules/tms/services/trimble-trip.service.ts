@@ -51,12 +51,14 @@ import {
   isActiveTabletTripStatus,
   loadTripMatchMessage,
   pickTripByLoadId,
+  resolveCopilotSendAction,
   stopsFromTripResponse,
   toTabletTripCandidate,
   tripNameMatchesLoadId,
   type LoadTripMatch,
   type TabletTripCandidate,
 } from "./tablet-trip-match";
+import { invalidateCopilotNameMatch } from "./tms-query.service";
 
 export type TrimbleTripView = {
   openroadLoadId: number;
@@ -485,42 +487,44 @@ export async function planTrimbleTripForLoad(
   if (existingAlkTripId && !options.force) {
     const snapshot = await refreshTripSnapshot(existingAlkTripId);
 
-    if (!isTripDriverUnassigned(snapshot.tspDriverId)) {
-      throw new HttpError(
-        `Safety stop: Trimble trip ${existingAlkTripId} has tspDriverId=${snapshot.tspDriverId}. Phase 1 refuses to treat assigned trips as ours.`,
-        409,
-      );
+    if (tripNameMatchesLoadId(snapshot.trip.name, load.openroadLoadId)) {
+      if (!isTripDriverUnassigned(snapshot.tspDriverId)) {
+        throw new HttpError(
+          `Safety stop: Trimble trip ${existingAlkTripId} has tspDriverId=${snapshot.tspDriverId}. Phase 1 refuses to treat assigned trips as ours.`,
+          409,
+        );
+      }
+
+      if (snapshot.tripStatus !== "Planned") {
+        throw new HttpError(
+          `Safety stop: Trimble trip ${existingAlkTripId} status is ${snapshot.tripStatus}, expected Planned. Phase 1 will not touch non-Planned trips.`,
+          409,
+        );
+      }
+
+      assignTrimbleTripFields(load, {
+        alkTripId: String(snapshot.trip.alkTripId ?? existingAlkTripId),
+        tmsTripId: existingTmsTripId ?? buildFuelOptimizerTmsTripId(load.openroadLoadId),
+        tripStatus: snapshot.tripStatus,
+        tspDriverId: null,
+        tripDistanceMiles: snapshot.tripDistanceMiles,
+        tripDurationMinutes: snapshot.tripDurationMinutes,
+        tripUrl: snapshot.tripUrl,
+        plannedAt: load.trimbleTrip?.plannedAt ?? new Date(),
+        refreshedAt: new Date(),
+      });
+      await load.save();
+
+      return toTrimbleTripView(load, {
+        routePathCoordinateCount: snapshot.routePathCoordinateCount,
+        tripUrl: snapshot.tripUrl,
+        reusedExisting: true,
+        tripStatus: snapshot.tripStatus,
+        tspDriverId: null,
+        tripDistanceMiles: snapshot.tripDistanceMiles,
+        tripDurationMinutes: snapshot.tripDurationMinutes,
+      });
     }
-
-    if (snapshot.tripStatus !== "Planned") {
-      throw new HttpError(
-        `Safety stop: Trimble trip ${existingAlkTripId} status is ${snapshot.tripStatus}, expected Planned. Phase 1 will not touch non-Planned trips.`,
-        409,
-      );
-    }
-
-    assignTrimbleTripFields(load, {
-      alkTripId: String(snapshot.trip.alkTripId ?? existingAlkTripId),
-      tmsTripId: existingTmsTripId ?? buildFuelOptimizerTmsTripId(load.openroadLoadId),
-      tripStatus: snapshot.tripStatus,
-      tspDriverId: null,
-      tripDistanceMiles: snapshot.tripDistanceMiles,
-      tripDurationMinutes: snapshot.tripDurationMinutes,
-      tripUrl: snapshot.tripUrl,
-      plannedAt: load.trimbleTrip?.plannedAt ?? new Date(),
-      refreshedAt: new Date(),
-    });
-    await load.save();
-
-    return toTrimbleTripView(load, {
-      routePathCoordinateCount: snapshot.routePathCoordinateCount,
-      tripUrl: snapshot.tripUrl,
-      reusedExisting: true,
-      tripStatus: snapshot.tripStatus,
-      tspDriverId: null,
-      tripDistanceMiles: snapshot.tripDistanceMiles,
-      tripDurationMinutes: snapshot.tripDurationMinutes,
-    });
   }
 
   const stops = mapLoadDestinationsToTripStops(load.destinations);
@@ -538,7 +542,7 @@ export async function planTrimbleTripForLoad(
   const planned = await planTrip({
     storeTrip: true,
     tmsTripId,
-    name: `Fuel Optimizer load ${load.openroadLoadId}`,
+    name: String(load.openroadLoadId),
     stops,
     routingType: 0,
   });
@@ -745,7 +749,7 @@ export async function dispatchTrimbleTripForLoad(
   const planned = await planTrip({
     storeTrip: true,
     tmsTripId,
-    name: `Fuel Optimizer load ${load.openroadLoadId} (dispatch)`,
+    name: String(load.openroadLoadId),
     stops,
     routingType: 0,
     assignTablet: true,
@@ -999,10 +1003,7 @@ function tripMatchError(loadId: number, match: Exclude<LoadTripMatch, { ok: true
   return new HttpError(loadTripMatchMessage(loadId, match), 409);
 }
 
-async function findActiveTabletTripForLoad(
-  load: TmsLoadDocument,
-  tspDriverId: string,
-): Promise<TabletTripCandidate> {
+async function listTabletTripCandidates(tspDriverId: string): Promise<TabletTripCandidate[]> {
   const trips = await searchTripsByDriverId(tspDriverId);
   const candidates: TabletTripCandidate[] = [];
   const seen = new Set<string>();
@@ -1014,8 +1015,14 @@ async function findActiveTabletTripForLoad(
     seen.add(candidate.alkTripId);
     candidates.push(candidate);
   }
+  return candidates;
+}
 
-  const match = pickTripByLoadId(candidates, load.openroadLoadId);
+async function findActiveTabletTripForLoad(
+  load: TmsLoadDocument,
+  tspDriverId: string,
+): Promise<TabletTripCandidate> {
+  const match = pickTripByLoadId(await listTabletTripCandidates(tspDriverId), load.openroadLoadId);
   if (!match.ok) {
     throw tripMatchError(load.openroadLoadId, match);
   }
@@ -1131,7 +1138,7 @@ async function updateFuelStopsOnTabletTrip(
 
 /**
  * Send to CoPilot. Updates the live trip whose name is this OpenRoad load id.
- * Does not create a second trip when the driver has not opened the load from the app.
+ * Creates a named trip when the tablet has no live trip yet.
  */
 export async function sendToCopilotForLoad(
   loadId: string,
@@ -1170,8 +1177,32 @@ export async function sendToCopilotForLoad(
 
   await assertProductionDispatchAllowed(load, tspDriverId, { allowTestTablet: false });
 
-  const match = await findActiveTabletTripForLoad(load, tspDriverId);
-  return updateFuelStopsOnTabletTrip(load, match, options);
+  const decision = resolveCopilotSendAction(
+    await listTabletTripCandidates(tspDriverId),
+    load.openroadLoadId,
+  );
+  if (decision.action === "refuse") {
+    throw tripMatchError(load.openroadLoadId, decision.match);
+  }
+  if (decision.action === "busy") {
+    throw new HttpError(
+      `Tablet ${tspDriverId} already has a live CoPilot trip (${decision.alkTripIds.join(", ")}). Finish or clear it before creating a trip for load ${load.openroadLoadId}.`,
+      409,
+    );
+  }
+
+  const sent =
+    decision.action === "update"
+      ? await updateFuelStopsOnTabletTrip(load, decision.trip, options)
+      : await dispatchTrimbleTripWithFuelStopForLoad(loadId, {
+          tspDriverId,
+          customerSlug: options.customerSlug,
+          relayAccount: options.relayAccount,
+          useReplanDispatch: true,
+          actor: options.actor,
+        });
+  invalidateCopilotNameMatch(load.openroadLoadId);
+  return sent;
 }
 
 export async function dispatchTrimbleTripWithFuelStopForLoad(

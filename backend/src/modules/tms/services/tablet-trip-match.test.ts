@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   loadTripMatchMessage,
   pickTripByLoadId,
+  resolveCopilotSendAction,
   tripNameMatchesLoadId,
   type TabletTripCandidate,
 } from "./tablet-trip-match";
@@ -132,6 +133,38 @@ describe("pickTripByLoadId", () => {
     const message = loadTripMatchMessage(2502980, match);
     assert.equal(message.includes("339923641"), true);
     assert.equal(message.includes("339853642"), true);
+  });
+});
+
+describe("resolveCopilotSendAction", () => {
+  it("updates the live trip named with the load id", () => {
+    const trip = candidate({ alkTripId: "339923641", tripStatus: "InProgress", name: "2502980" });
+    const decision = resolveCopilotSendAction([trip], 2502980);
+    assert.equal(decision.action, "update");
+    if (decision.action === "update") {
+      assert.equal(decision.trip.alkTripId, "339923641");
+    }
+  });
+
+  it("creates when the tablet has no live trip", () => {
+    assert.deepEqual(resolveCopilotSendAction([], 2502980), { action: "create" });
+  });
+
+  it("refuses create when the tablet already has a live trip for another load", () => {
+    const other = candidate({ alkTripId: "339711937", tripStatus: "Dispatched", name: "2496851" });
+    assert.deepEqual(resolveCopilotSendAction([other], 2502980), {
+      action: "busy",
+      alkTripIds: ["339711937"],
+    });
+  });
+
+  it("refuses a blank live trip started inside CoPilot", () => {
+    const trip = candidate({ alkTripId: "339940706", tripStatus: "InProgress", name: null });
+    const decision = resolveCopilotSendAction([trip], 2498065);
+    assert.equal(decision.action, "refuse");
+    if (decision.action === "refuse") {
+      assert.equal(decision.match.reason, "opened_in_copilot");
+    }
   });
 });
 

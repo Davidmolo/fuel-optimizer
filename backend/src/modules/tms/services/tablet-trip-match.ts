@@ -114,6 +114,31 @@ export function pickTripByLoadId(candidates: TabletTripCandidate[], loadId: stri
   return { ok: false, reason: "not_opened" };
 }
 
+export type CopilotSendAction =
+  | { action: "update"; trip: TabletTripCandidate }
+  | { action: "create" }
+  | { action: "refuse"; match: Exclude<LoadTripMatch, { ok: true }> }
+  | { action: "busy"; alkTripIds: string[] };
+
+/** Update a live named trip, or create only when the tablet has no live trip. */
+export function resolveCopilotSendAction(
+  candidates: TabletTripCandidate[],
+  loadId: string | number,
+): CopilotSendAction {
+  const match = pickTripByLoadId(candidates, loadId);
+  if (match.ok) {
+    return { action: "update", trip: match.trip };
+  }
+  if (match.reason !== "not_opened") {
+    return { action: "refuse", match };
+  }
+  const live = candidates.filter((candidate) => isActiveTabletTripStatus(candidate.tripStatus));
+  if (live.length > 0) {
+    return { action: "busy", alkTripIds: live.map((candidate) => candidate.alkTripId) };
+  }
+  return { action: "create" };
+}
+
 export function loadTripMatchMessage(loadId: string | number, match: Exclude<LoadTripMatch, { ok: true }>) {
   if (match.reason === "multiple") {
     return `More than one live CoPilot trip is named ${loadId} (${match.alkTripIds.join(", ")}). Fuel stops were not changed.`;

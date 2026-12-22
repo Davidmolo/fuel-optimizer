@@ -9,7 +9,7 @@ export const text = {
       readyHint:
         "Driver, truck, tablet, GPS, fuel, and route are good — CoPilot trip is on the tablet; push fuel stop updates",
       notOnCopilotHint:
-        "Driver, truck, tablet, GPS, fuel, and route are good — waiting for the driver to open this load from OpenRoad on CoPilot",
+        "Driver, truck, tablet, GPS, fuel, and route are good — send this load to CoPilot to create the trip",
       attentionHint: "Missing or broken driver, truck, fleet link, GPS, fuel, route, or tablet AssetId",
       ignore: "Ignored",
       ignoreHint: "Loads you marked ignored with a note; restore to show them in Issues again",
@@ -41,8 +41,9 @@ export const text = {
       updateButton: "Update CoPilot",
       updateButtonAgain: "Update CoPilot again",
       updating: "Updating…",
+      sending: "Sending…",
       sendButton: "Send to CoPilot",
-      sendDisabledHint: "Creating a CoPilot trip is not supported yet.",
+      sendCreateHint: "Creates a CoPilot trip for this load with fuel stops and sends it to the tablet.",
       sendHint:
         "Updates fuel stops on this load's CoPilot trip after the driver opens it from OpenRoad.",
     },

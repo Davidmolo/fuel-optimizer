@@ -36,6 +36,10 @@ type ListActiveLoadsOptions = {
 const NAME_MATCH_CACHE_MS = 60_000;
 const nameMatchCache = new Map<number, { at: number; matched: boolean }>();
 
+export function invalidateCopilotNameMatch(loadId: number) {
+  nameMatchCache.delete(loadId);
+}
+
 /** Load ids whose one live CoPilot trip is named with that OpenRoad load id. */
 async function loadIdsWithCopilotNameMatch(loadIds: number[]) {
   const matched = new Set<number>();

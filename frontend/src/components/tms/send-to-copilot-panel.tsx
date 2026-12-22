@@ -64,9 +64,6 @@ export default function SendToCopilotPanel({ trip, onSent }: SendToCopilotPanelP
   );
 
   async function handleSend() {
-    if (missingTrip) {
-      return;
-    }
     setSending(true);
     setMessage("");
     setIsError(false);
@@ -159,12 +156,14 @@ export default function SendToCopilotPanel({ trip, onSent }: SendToCopilotPanelP
       <div className="mt-3">
         <Button
           fullWidth
-          disabled={sending || !canSend || missingTrip}
+          disabled={sending || !canSend}
           onClick={() => void handleSend()}
-          title={missingTrip ? copy.sendDisabledHint : !canSend ? copilot?.blockedReason : undefined}
+          title={!canSend ? copilot?.blockedReason : undefined}
         >
           {sending
-            ? copy.updating
+            ? missingTrip
+              ? copy.sending
+              : copy.updating
             : missingTrip
               ? copy.sendButton
               : alreadySent
@@ -172,7 +171,7 @@ export default function SendToCopilotPanel({ trip, onSent }: SendToCopilotPanelP
                 : copy.updateButton}
         </Button>
         <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
-          {missingTrip ? copy.sendDisabledHint : copy.sendHint}
+          {missingTrip ? copy.sendCreateHint : copy.sendHint}
         </p>
       </div>
     </div>
