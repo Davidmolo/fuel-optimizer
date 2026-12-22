@@ -22,7 +22,6 @@ import {
   tripMatchesLoadFilters,
 } from "@/lib/tms-load-filters";
 import { usePersistedBoolean, usePersistedJson } from "@/lib/use-persisted-state";
-import type { SyncCopilotAssetsResult } from "@/types/copilot-assets";
 import type { Recommendation } from "@/types/recommendation";
 import type { TripContext, TripContextListResponse } from "@/types/tms";
 
@@ -36,7 +35,6 @@ export default function TmsPage() {
   const [data, setData] = useState<TripContextListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<TripContext | null>(null);
   const [recommendation, setRecommendation] = useState<Recommendation | null>(null);
   const [recommendationLoading, setRecommendationLoading] = useState(false);
@@ -77,11 +75,10 @@ export default function TmsPage() {
   }, []);
 
   const refreshTripContextsQuiet = useCallback(async () => {
-    setError(null);
     try {
       const response = await apiRequest<TripContextListResponse>("/api/v1/tms/trip-context");
       if (!response.success || !response.data) {
-        throw new Error(response.message || "Failed to load trip contexts");
+        return false;
       }
 
       setData(response.data);
@@ -92,8 +89,9 @@ export default function TmsPage() {
 
         return response.data?.items.find((item) => item.load.id === current.load.id) ?? response.data?.items[0] ?? null;
       });
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Failed to load trip contexts");
+      return true;
+    } catch {
+      return false;
     }
   }, []);
 
@@ -102,13 +100,7 @@ export default function TmsPage() {
   }, [loadTripContexts]);
 
   const handleCopilotAssetsSynced = useCallback(
-    (result: SyncCopilotAssetsResult) => {
-      setSuccessMessage(
-        text.tms.assetSync.success(result.matchedCount, result.exportCount, result.unmatched.length),
-      );
-      setError(null);
-      void refreshTripContextsQuiet();
-    },
+    () => refreshTripContextsQuiet(),
     [refreshTripContextsQuiet],
   );
 
@@ -286,14 +278,16 @@ export default function TmsPage() {
 
           {isAdmin ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <TmsCopilotAssetsSync onSynced={handleCopilotAssetsSynced} />
+              <TmsCopilotAssetsSync
+                onSyncStart={() => setError(null)}
+                onSynced={handleCopilotAssetsSynced}
+              />
             </div>
           ) : null}
         </div>
 
         <SyncStatusLine jobIds={["samsara.telemetry", "openroad.loads", "openroad.assignments"]} />
 
-        {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
         {error ? <Alert variant="error">{error}</Alert> : null}
 
         {data?.fleetScope?.mode === "dispatcher" && data.fleetScope.dispatcherName ? (

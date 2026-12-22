@@ -102,6 +102,32 @@ export const text = {
       uploadError: "Failed to update asset IDs",
       success: (matched: number, exportCount: number, skipped: number) =>
         `Updated ${matched} truck${matched === 1 ? "" : "s"} from ${exportCount} Account Manager asset${exportCount === 1 ? "" : "s"}.${skipped > 0 ? ` ${skipped} asset${skipped === 1 ? "" : "s"} skipped or unmatched.` : ""}`,
+      resultModalTitle: "Asset ID sync results",
+      resultModalClose: "Done",
+      resultTabUpdated: "Updated",
+      resultTabSkipped: "Skipped",
+      resultColUnit: "Unit #",
+      resultColAssetId: "Asset ID",
+      resultColName: "Tablet name",
+      resultColDispatcher: "Dispatcher",
+      resultColReason: "Why skipped",
+      resultUpdatedEmpty: "No trucks were updated. Check the Skipped tab for details.",
+      resultSkippedEmpty: "Every dispatchable asset was mapped to a fleet truck.",
+      resultLoadsRefreshFailed:
+        "Asset IDs were saved, but the load list could not refresh. Reload the page if truck AssetId statuses look stale.",
+      skipReason: (code?: string) => {
+        const labels: Record<string, string> = {
+          test_tablet: "Engineering test tablet (excluded from fleet dispatch)",
+          missing_trip_management: "Trip Management add-on not enabled on this tablet",
+          not_activated: "Tablet is not activated in Account Manager",
+          missing_unit_number: "Could not parse a truck unit number from the tablet name",
+          fleet_vehicle_not_found: "No fleet vehicle with this unit number",
+        };
+        if (!code) {
+          return "Skipped";
+        }
+        return labels[code] ?? code;
+      },
     },
   },
   settings: {

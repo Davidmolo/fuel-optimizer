@@ -1,5 +1,9 @@
 import { getAuthSession } from "@/lib/auth-session";
 
+function isLoopbackHost(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1";
+}
+
 export function getApiBaseUrl() {
   const configured = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").trim().replace(/\/$/, "");
 
@@ -12,7 +16,17 @@ export function getApiBaseUrl() {
   }
 
   try {
-    const url = new URL(configured, window.location.origin);
+    const configuredUrl = new URL(configured, window.location.origin);
+    const pageHost = window.location.hostname;
+    if (
+      isLoopbackHost(configuredUrl.hostname) &&
+      pageHost &&
+      !isLoopbackHost(pageHost)
+    ) {
+      configuredUrl.hostname = pageHost;
+    }
+
+    const url = configuredUrl;
     // Only use relative /api paths when host AND port match (e.g. prod reverse proxy).
     // localhost:3000 vs localhost:5000 must keep the configured origin.
     if (url.origin === window.location.origin) {

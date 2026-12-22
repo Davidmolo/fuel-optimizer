@@ -4,26 +4,32 @@ import { useState } from "react";
 import Button from "@/components/common/button";
 import { IconRefresh } from "@/components/common/icons";
 import Tooltip from "@/components/common/tooltip";
+import CopilotAssetsSyncResultModal from "@/components/tms/copilot-assets-sync-result-modal";
 import CopilotAssetsUploadModal from "@/components/tms/copilot-assets-upload-modal";
 import type { TmsCopilotAssetsSyncProps } from "@/components/tms/types";
 import { text } from "@/constants/text";
 import { apiRequest, apiUpload } from "@/lib/api";
 import type { SyncCopilotAssetsResult } from "@/types/copilot-assets";
 
-function formatSyncSuccess(data: SyncCopilotAssetsResult) {
-  const copy = text.tms.assetSync;
-  return copy.success(data.matchedCount, data.exportCount, data.unmatched.length);
-}
-
-export default function TmsCopilotAssetsSync({ onSynced }: TmsCopilotAssetsSyncProps) {
+export default function TmsCopilotAssetsSync({ onSyncStart, onSynced }: TmsCopilotAssetsSyncProps) {
   const copy = text.tms.assetSync;
   const [modalOpen, setModalOpen] = useState(false);
+  const [resultModalOpen, setResultModalOpen] = useState(false);
+  const [syncResult, setSyncResult] = useState<SyncCopilotAssetsResult | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [resultMessage, setResultMessage] = useState<string | null>(null);
   const [resultIsError, setResultIsError] = useState(false);
+  const [loadsRefreshFailed, setLoadsRefreshFailed] = useState(false);
+
+  async function showSyncResults(data: SyncCopilotAssetsResult) {
+    const refreshed = await Promise.resolve(onSynced(data));
+    setLoadsRefreshFailed(refreshed === false);
+    setSyncResult(data);
+    setResultModalOpen(true);
+  }
 
   function closeModal() {
     if (uploading) {
@@ -37,9 +43,11 @@ export default function TmsCopilotAssetsSync({ onSynced }: TmsCopilotAssetsSyncP
   }
 
   async function handleSyncFromTrimble() {
+    onSyncStart?.();
     setSyncing(true);
     setResultMessage(null);
     setResultIsError(false);
+    setLoadsRefreshFailed(false);
 
     const response = await apiRequest<SyncCopilotAssetsResult>("/api/v1/fleet/copilot-assets/sync", {
       method: "POST",
@@ -52,9 +60,7 @@ export default function TmsCopilotAssetsSync({ onSynced }: TmsCopilotAssetsSyncP
       return;
     }
 
-    onSynced(response.data);
-    setResultMessage(formatSyncSuccess(response.data));
-    setResultIsError(false);
+    await showSyncResults(response.data);
   }
 
   async function handleUpload() {
@@ -77,14 +83,12 @@ export default function TmsCopilotAssetsSync({ onSynced }: TmsCopilotAssetsSyncP
       return;
     }
 
-    onSynced(response.data);
-    setResultMessage(formatSyncSuccess(response.data));
-    setResultIsError(false);
+    setModalOpen(false);
     setFile(null);
     setFileInputKey((value) => value + 1);
-    window.setTimeout(() => {
-      closeModal();
-    }, 1200);
+    setResultMessage(null);
+    setResultIsError(false);
+    await showSyncResults(response.data);
   }
 
   const busy = syncing || uploading;
@@ -131,14 +135,22 @@ export default function TmsCopilotAssetsSync({ onSynced }: TmsCopilotAssetsSyncP
         </Button>
       </div>
 
-      {resultMessage && !modalOpen ? (
-        <p
-          className={`mt-1 text-xs ${resultIsError ? "text-danger" : "text-success"}`}
-          role={resultIsError ? "alert" : "status"}
-        >
+      {resultMessage && resultIsError && !modalOpen ? (
+        <p className="mt-1 text-xs text-danger" role="alert">
           {resultMessage}
         </p>
       ) : null}
+
+      <CopilotAssetsSyncResultModal
+        open={resultModalOpen}
+        onClose={() => {
+          setResultModalOpen(false);
+          setSyncResult(null);
+          setLoadsRefreshFailed(false);
+        }}
+        result={syncResult}
+        loadsRefreshFailed={loadsRefreshFailed}
+      />
 
       <CopilotAssetsUploadModal
         open={modalOpen}

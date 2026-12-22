@@ -47,5 +47,13 @@ export type CopilotAssetsUploadModalProps = {
 import type { SyncCopilotAssetsResult } from "@/types/copilot-assets";
 
 export type TmsCopilotAssetsSyncProps = {
-  onSynced: (result: SyncCopilotAssetsResult) => void;
+  onSyncStart?: () => void;
+  onSynced: (result: SyncCopilotAssetsResult) => void | Promise<boolean>;
+};
+
+export type CopilotAssetsSyncResultModalProps = {
+  open: boolean;
+  onClose: () => void;
+  result: SyncCopilotAssetsResult | null;
+  loadsRefreshFailed?: boolean;
 };
