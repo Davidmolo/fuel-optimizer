@@ -390,7 +390,7 @@ export default function TmsPage() {
               inspectedStation={inspectedStation}
               onClearInspectedStation={() => setInspectedStation(null)}
               onCopilotSent={loadTripContexts}
-              onTripUpdated={refreshTripContextsQuiet}
+              onTripUpdated={() => void refreshTripContextsQuiet()}
               onRequestIgnore={handleRequestIgnoreLoad}
             />
           </div>
