@@ -1,5 +1,6 @@
 import TripLinkageAlerts from "@/components/tms/trip-linkage-alerts";
-import { TripPanelCard, TripPanelDivider, TripPanelSection, TripStat } from "@/components/tms/trip-panel-primitives";
+import TripPlatformCrosswalk from "@/components/tms/trip-platform-crosswalk";
+import { TripPanelCard, TripPanelSection } from "@/components/tms/trip-panel-primitives";
 import TripTelemetrySummary from "@/components/tms/trip-telemetry-summary";
 import { routeEnds } from "@/components/tms/trip-route-label";
 import { LoadStatusBadge } from "@/components/tms/trip-context-row";
@@ -67,32 +68,14 @@ function TripFreightSummary({
 }
 
 export function TripSidePanelTripContent({ trip }: { trip: TripContext }) {
-  const { load, driver, vehicle } = trip;
+  const { load, driver } = trip;
   const linkageIssues = getTripLinkageIssues(trip);
-  const panel = text.tms.tripPanel;
-  const loadId = String(load.companyLoad || load.openroadLoadId);
-  const driverLabel = driver?.displayName || panel.unassigned;
-  const truckLabel = load.truckUnit ? String(load.truckUnit) : panel.noTruck;
 
   return (
     <div className="space-y-3 px-3 py-3">
       {linkageIssues.length > 0 ? <TripLinkageAlerts issues={linkageIssues} compact /> : null}
 
-      <TripPanelCard>
-        <TripPanelSection>
-          <div className="grid grid-cols-3 gap-2">
-            <TripStat label={panel.load} value={loadId} />
-            <TripStat label={panel.truck} value={truckLabel} />
-            <TripStat label={panel.driver} value={driverLabel} />
-          </div>
-        </TripPanelSection>
-        {vehicle ? (
-          <>
-            <TripPanelDivider />
-            <TripTelemetrySummary vehicle={vehicle} variant="glance" />
-          </>
-        ) : null}
-      </TripPanelCard>
+      <TripPlatformCrosswalk trip={trip} />
 
       <TripFreightSummary load={load} driver={driver} />
 
@@ -297,9 +280,10 @@ export default function TripContextDetailPanel({ trip, compact = false }: TripCo
       <div className={cn("grid gap-3", compact ? "grid-cols-2 gap-2" : "sm:grid-cols-2")}>
         <DetailField label="Company load" value={load.companyLoad} />
         <DetailField label="Customer load" value={load.customerLoad} />
-        <DetailField label="Driver" value={driver?.displayName} />
-        <DetailField label="Driver team" value={driver?.team} />
-        <DetailField label="Truck" value={load.truckUnit} />
+        <DetailField label={text.tms.tripPanel.driver} value={driver?.displayName} />
+        <DetailField label={text.tms.tripPanel.driverTeam} value={driver?.team} />
+        <DetailField label={text.tms.tripPanel.openroadUnit} value={load.truckUnit} />
+        <DetailField label={text.tms.tripPanel.fleetUnit} value={vehicle?.unitNumber} />
         <DetailField label="Equipment" value={load.equipment} />
         <DetailField label="Commodity" value={load.commodity} />
         <DetailField label="Customer" value={load.customerName} />

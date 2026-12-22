@@ -2,6 +2,7 @@
 
 import { LoadStatusBadge } from "@/components/tms/trip-context-row";
 import { routeEnds } from "@/components/tms/trip-route-label";
+import { tripAssignmentGlance, tripAssignmentGlanceSubtitle } from "@/components/tms/trip-assignment-glance";
 import type { TripSidePanelChromeProps, TripSidePanelTab } from "@/components/tms/types";
 import { text } from "@/constants/text";
 import { cn } from "@/lib/utils";
@@ -48,6 +49,7 @@ export default function TripSidePanelChrome({ trip, tab, onTabChange, issueCount
     );
   }
 
+  const glance = tripAssignmentGlance(trip);
   const { load } = trip;
   const { origin, destination } = routeEnds(trip);
   const routeLine = destination ? `${origin} → ${destination}` : origin;
@@ -64,9 +66,8 @@ export default function TripSidePanelChrome({ trip, tab, onTabChange, issueCount
             <p className="truncate text-sm font-semibold leading-snug text-foreground" title={routeLine}>
               {routeLine}
             </p>
-            <p className="mt-0.5 truncate text-[11px] text-muted">
-              {panel.load} {load.companyLoad || load.openroadLoadId}
-              {load.truckUnit ? ` · ${panel.truck} ${load.truckUnit}` : ""}
+            <p className="mt-0.5 truncate text-[11px] text-muted" title={tripAssignmentGlanceSubtitle(glance)}>
+              {tripAssignmentGlanceSubtitle(glance)}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">

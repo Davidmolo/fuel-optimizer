@@ -9,6 +9,22 @@ export type TripTelemetrySummaryProps = {
 
 export type TripSidePanelTab = "trip" | "fuel";
 
+export type PlatformCrosswalkRow = {
+  label: string;
+  value: string;
+  note?: string;
+};
+
+export type PlatformCrosswalkSection = {
+  title: string;
+  hint: string;
+  rows: PlatformCrosswalkRow[];
+};
+
+export type TripPlatformCrosswalkProps = {
+  trip: TripContext;
+};
+
 export type TripSidePanelChromeProps = {
   trip: TripContext | null;
   tab: TripSidePanelTab;

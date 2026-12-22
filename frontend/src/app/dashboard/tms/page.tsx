@@ -307,8 +307,8 @@ export default function TmsPage() {
             className={cn(
               "grid min-h-0 flex-1 items-stretch gap-2 lg:overflow-hidden",
               loadListOpen
-                ? "lg:grid-cols-[17.5rem_minmax(0,1fr)_20.5rem]"
-                : "lg:grid-cols-[2.75rem_minmax(0,1fr)_20.5rem]",
+                ? "lg:grid-cols-[17.5rem_minmax(0,1fr)_22.5rem]"
+                : "lg:grid-cols-[2.75rem_minmax(0,1fr)_22.5rem]",
             )}
           >
             <TmsLoadListPanel
