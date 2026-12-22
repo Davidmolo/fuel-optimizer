@@ -26,6 +26,7 @@ import {
   type TmsDriverView,
 } from "../mappers/trip-context.mapper";
 import { isDemoDriver, normalizeVin } from "../utils/tms-normalize";
+import { listActiveIssueIgnoresForLoadIds } from "./tms-load-issue-ignore.service";
 
 type ListActiveLoadsOptions = {
   truckUnit?: string;
@@ -98,7 +99,7 @@ function buildActiveLoadLookupFilter(identifier: string) {
   return null;
 }
 
-async function findActiveLoadByIdentifier(identifier: string) {
+export async function findActiveLoadByIdentifier(identifier: string) {
   const filter = buildActiveLoadLookupFilter(identifier);
   if (!filter) {
     return null;
@@ -356,10 +357,14 @@ async function buildTripContextForLoad(loadId: string): Promise<TripContextView>
     ? await loadIdsWithCopilotNameMatch([load.openroadLoadId])
     : new Set<number>();
 
+  const ignoreByLoadId = await listActiveIssueIgnoresForLoadIds([load._id as import("mongoose").Types.ObjectId]);
+  const issueIgnore = ignoreByLoadId.get(String(load._id));
+
   return {
     load: loadView,
     driver,
     vehicle,
+    issueIgnore,
     linkage: {
       hasDriver,
       hasTruckAssignment,
@@ -547,6 +552,16 @@ export async function listTripContexts(actor?: FleetScopeActor | null) {
   );
   for (const item of items) {
     item.linkage.hasMatchedCopilotTrip = matched.has(item.load.openroadLoadId);
+  }
+
+  const ignoreByLoadId = await listActiveIssueIgnoresForLoadIds(
+    eligibleLoads.map((load) => load._id as import("mongoose").Types.ObjectId),
+  );
+  for (const item of items) {
+    const ignore = ignoreByLoadId.get(item.load.id);
+    if (ignore) {
+      item.issueIgnore = ignore;
+    }
   }
 
   return {

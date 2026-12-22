@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { requireAdmin } from "../../../middlewares/require-admin";
-import { attachRequestUserIfPresent } from "../../../middlewares/require-authenticated-user";
+import {
+  attachRequestUserIfPresent,
+  requireSignedInUser,
+} from "../../../middlewares/require-authenticated-user";
 import {
   attachFuelStopController,
   dispatchWithFuelStopController,
@@ -12,6 +15,8 @@ import {
   listActiveLoadsController,
   listAssignmentsController,
   listTripContextsController,
+  ignoreLoadController,
+  restoreIgnoredLoadController,
   planTrimbleTripController,
   dispatchTrimbleTripController,
   sendToCopilotController,
@@ -27,6 +32,8 @@ import {
   validateDispatchWithFuelStop,
   validateGetActiveLoad,
   validateGetTripContext,
+  validateIgnoreLoad,
+  validateRestoreIgnoredLoad,
   validateListActiveLoads,
   validatePlanTrimbleTrip,
   validateSendToCopilot,
@@ -74,6 +81,13 @@ tmsRouter.get(
   "/loads/:loadId/trimble-trip/route-path",
   validateGetActiveLoad,
   getTrimbleTripRoutePathController,
+);
+tmsRouter.post("/loads/:loadId/ignore", requireSignedInUser, validateIgnoreLoad, ignoreLoadController);
+tmsRouter.post(
+  "/loads/:loadId/ignore/restore",
+  requireSignedInUser,
+  validateRestoreIgnoredLoad,
+  restoreIgnoredLoadController,
 );
 tmsRouter.get("/trip-context", listTripContextsController);
 tmsRouter.get("/trip-context/:identifier/route", validateGetTripContext, getTripRouteController);

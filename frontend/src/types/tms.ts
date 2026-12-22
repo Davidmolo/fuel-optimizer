@@ -134,12 +134,24 @@ export type CopilotSendInfo = {
   fuelStopOnTrip: boolean;
 };
 
+export type TripIssueIgnore = {
+  active: boolean;
+  issueKey: string;
+  issueTitle: string;
+  note: string;
+  ignoredByEmail: string;
+  ignoredAt: string;
+  restoredByEmail?: string;
+  restoredAt?: string;
+};
+
 export type TripContext = {
   load: TmsLoad;
   driver?: TmsDriver;
   vehicle?: TripContextVehicle;
   linkage: TripContextLinkage;
   copilot?: CopilotSendInfo;
+  issueIgnore?: TripIssueIgnore;
 };
 
 export type TripContextListResponse = {

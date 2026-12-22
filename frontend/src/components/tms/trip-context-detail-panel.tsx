@@ -1,3 +1,7 @@
+"use client";
+
+import LoadIgnoreButton from "@/components/tms/load-ignore-button";
+import TripIgnoredLoadPanel from "@/components/tms/trip-ignored-load-panel";
 import TripLinkageAlerts from "@/components/tms/trip-linkage-alerts";
 import TripPlatformCrosswalk from "@/components/tms/trip-platform-crosswalk";
 import { TripPanelCard, TripPanelSection } from "@/components/tms/trip-panel-primitives";
@@ -6,7 +10,12 @@ import { routeEnds } from "@/components/tms/trip-route-label";
 import { LoadStatusBadge } from "@/components/tms/trip-context-row";
 import { text } from "@/constants/text";
 import { formatAppDateTime } from "@/lib/app-time";
-import { getTripLinkageIssues } from "@/lib/trip-linkage-status";
+import {
+  getTripLinkageIssues,
+  getTripLoadListAttentionReason,
+  loadCountsInIssuesFilter,
+  loadIsIgnored,
+} from "@/lib/trip-linkage-status";
 import { cn } from "@/lib/utils";
 import type { TripContext, TmsLoadDestination } from "@/types/tms";
 
@@ -67,13 +76,45 @@ function TripFreightSummary({
   );
 }
 
-export function TripSidePanelTripContent({ trip }: { trip: TripContext }) {
+export function TripSidePanelTripContent({
+  trip,
+  onTripUpdated,
+  onRequestIgnore,
+}: {
+  trip: TripContext;
+  onTripUpdated?: () => void | Promise<void>;
+  onRequestIgnore?: (trip: TripContext) => void;
+}) {
   const { load, driver } = trip;
   const linkageIssues = getTripLinkageIssues(trip);
+  const ignored = loadIsIgnored(trip);
+  const canIgnoreWholeLoad = loadCountsInIssuesFilter(trip);
+  const issuesLabel =
+    linkageIssues.length === 1
+      ? text.tms.tripPanel.issue
+      : linkageIssues.length > 0
+        ? text.tms.tripPanel.issuesCount(linkageIssues.length)
+        : text.tms.tripPanel.issue;
 
   return (
     <div className="space-y-3 px-3 py-3">
-      {linkageIssues.length > 0 ? <TripLinkageAlerts issues={linkageIssues} compact /> : null}
+      {ignored ? (
+        <TripIgnoredLoadPanel trip={trip} onRestored={onTripUpdated} />
+      ) : canIgnoreWholeLoad || linkageIssues.length > 0 ? (
+        <div className="min-w-0">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="section-label">{issuesLabel}</p>
+            {canIgnoreWholeLoad && onRequestIgnore ? (
+              <LoadIgnoreButton onClick={() => onRequestIgnore(trip)} />
+            ) : null}
+          </div>
+          {linkageIssues.length > 0 ? (
+            <TripLinkageAlerts issues={linkageIssues} compact hideLabel />
+          ) : (
+            <p className="text-xs text-muted">{getTripLoadListAttentionReason(trip)}</p>
+          )}
+        </div>
+      ) : null}
 
       <TripPlatformCrosswalk trip={trip} />
 
@@ -86,6 +127,7 @@ export function TripSidePanelTripContent({ trip }: { trip: TripContext }) {
           </TripPanelSection>
         </TripPanelCard>
       ) : null}
+
     </div>
   );
 }

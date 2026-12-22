@@ -11,6 +11,28 @@ export const text = {
       notOnCopilotHint:
         "Driver, truck, tablet, GPS, fuel, and route are good — waiting for the driver to open this load from OpenRoad on CoPilot",
       attentionHint: "Missing or broken driver, truck, fleet link, GPS, fuel, route, or tablet AssetId",
+      ignore: "Ignored",
+      ignoreHint: "Loads you marked ignored with a note; restore to show them in Issues again",
+    },
+    issueIgnore: {
+      listLabel: "Ignored",
+      ignoreLoadAction: "Ignore load",
+      modalTitle: "Ignore this load",
+      modalSubtitle:
+        "The whole load leaves Issues and appears under Ignored until you restore it. OpenRoad, Samsara, and CoPilot data stay as-is.",
+      loadLabel: "Load",
+      noteLabel: "Reason (required)",
+      notePlaceholder:
+        "Why are you ignoring this load? Example: trip is very old, customer cancelled in OpenRoad, or you verified data offline.",
+      confirm: "Ignore load",
+      cancel: "Cancel",
+      ignoring: "Saving…",
+      restoreTitle: "Ignored load",
+      restoreHint: "Restore when this load should show in Issues again.",
+      restoreButton: "Restore to Issues",
+      restoring: "Restoring…",
+      restoreNotePlaceholder: "Optional note for the audit log",
+      ignoredMeta: (who: string, when: string) => `Ignored by ${who} · ${when}`,
     },
     copilot: {
       onTablet: "On CoPilot for this load",

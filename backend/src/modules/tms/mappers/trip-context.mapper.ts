@@ -111,10 +111,22 @@ export type CopilotSendView = {
   fuelStopOnTrip: boolean;
 };
 
+export type TripIssueIgnoreView = {
+  active: boolean;
+  issueKey: string;
+  issueTitle: string;
+  note: string;
+  ignoredByEmail: string;
+  ignoredAt: string;
+  restoredByEmail?: string;
+  restoredAt?: string;
+};
+
 export type TripContextView = {
   load: TmsLoadView;
   driver?: TmsDriverView;
   vehicle?: TripContextVehicleView;
+  issueIgnore?: TripIssueIgnoreView;
   linkage: {
     hasDriver: boolean;
     hasTruckAssignment: boolean;

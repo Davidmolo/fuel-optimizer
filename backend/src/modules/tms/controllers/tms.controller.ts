@@ -19,6 +19,10 @@ import {
   sendToCopilotForLoad,
   updateFuelStopOnInProgressTripForLoad,
 } from "../services/trimble-trip.service";
+import {
+  ignoreLoadFromIssues,
+  restoreIgnoredLoad,
+} from "../services/tms-load-issue-ignore.service";
 
 function actorFromRequest(req: Request) {
   return getRequestUser(req) ?? null;
@@ -316,5 +320,31 @@ export async function listAssignmentsController(_req: Request, res: Response) {
     success: true,
     message: "Truck assignments fetched successfully",
     data,
+  });
+}
+
+export async function ignoreLoadController(req: Request, res: Response) {
+  const loadId = String(req.params.loadId);
+  const note = typeof req.body?.note === "string" ? req.body.note : "";
+
+  const data = await ignoreLoadFromIssues(loadId, note, actorFromRequest(req));
+
+  return res.status(200).json({
+    success: true,
+    message: "Load moved to Ignored. It is excluded from Issues until restored.",
+    data,
+  });
+}
+
+export async function restoreIgnoredLoadController(req: Request, res: Response) {
+  const loadId = String(req.params.loadId);
+  const note = typeof req.body?.note === "string" ? req.body.note : "";
+
+  await restoreIgnoredLoad(loadId, note, actorFromRequest(req));
+
+  return res.status(200).json({
+    success: true,
+    message: "Load restored to Issues.",
+    data: { restored: true },
   });
 }

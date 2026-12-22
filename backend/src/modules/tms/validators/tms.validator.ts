@@ -131,3 +131,29 @@ export const validateDispatchWithFuelStop = validateRequest(dispatchWithFuelStop
 export const validateSendToCopilot = validateRequest(sendToCopilotSchema);
 export const validateUpdateInProgressFuelStop = validateRequest(updateInProgressFuelStopSchema);
 export const validateGetTripContext = validateRequest(tripContextParamSchema);
+
+export const ignoreLoadSchema = z.object({
+  body: z.object({
+    note: z.string().trim().min(3).max(2000),
+  }),
+  query: z.object({}).optional().default({}),
+  params: z.object({
+    loadId: z.string().trim().min(1),
+  }),
+});
+
+export const restoreTripIssueSchema = z.object({
+  body: z
+    .object({
+      note: z.string().trim().max(2000).optional(),
+    })
+    .optional()
+    .default({}),
+  query: z.object({}).optional().default({}),
+  params: z.object({
+    loadId: z.string().trim().min(1),
+  }),
+});
+
+export const validateIgnoreLoad = validateRequest(ignoreLoadSchema);
+export const validateRestoreIgnoredLoad = validateRequest(restoreTripIssueSchema);

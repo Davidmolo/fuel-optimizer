@@ -7,6 +7,7 @@ import DashboardShell from "@/components/dashboard/dashboard-shell";
 import TmsLoadListPanel from "@/components/tms/tms-load-list-panel";
 import TmsCopilotAssetsSync from "@/components/tms/tms-copilot-assets-sync";
 import TmsSummaryCards, { type TmsLoadFilter } from "@/components/tms/tms-summary-cards";
+import TripIssueIgnoreModal from "@/components/tms/trip-issue-ignore-modal";
 import TmsTripSidePanel from "@/components/tms/tms-trip-side-panel";
 import TripRouteMap from "@/components/tms/trip-route-map";
 import SyncStatusLine from "@/components/jobs/sync-status-line";
@@ -15,12 +16,18 @@ import { apiRequest } from "@/lib/api";
 import { getAuthSession, subscribeAuthSession } from "@/lib/auth-session";
 import { cn } from "@/lib/utils";
 import type { InspectedMapStation } from "@/lib/trip-route-map-markers";
-import { loadIsMissingCopilotTrip, loadIsReadyToSend, loadNeedsAttention } from "@/lib/trip-linkage-status";
+import {
+  loadCountsInIssuesFilter,
+  loadIsMissingCopilotTrip,
+  loadIsReadyToSend,
+  loadShowsInIgnoreFilter,
+} from "@/lib/trip-linkage-status";
 import {
   EMPTY_TMS_LOAD_FILTERS,
   normalizeLoadFilters,
   tripMatchesLoadFilters,
 } from "@/lib/tms-load-filters";
+import { ignoreTmsLoad } from "@/lib/tms-load-ignore-api";
 import { usePersistedBoolean, usePersistedJson } from "@/lib/use-persisted-state";
 import type { Recommendation } from "@/types/recommendation";
 import type { TripContext, TripContextListResponse } from "@/types/tms";
@@ -41,6 +48,8 @@ export default function TmsPage() {
   const [recommendationError, setRecommendationError] = useState<string | null>(null);
   const [loadFilter, setLoadFilter] = useState<TmsLoadFilter>("all");
   const [loadSearch, setLoadSearch] = useState("");
+  const [ignoreTarget, setIgnoreTarget] = useState<TripContext | null>(null);
+  const [ignoringLoad, setIgnoringLoad] = useState(false);
   const [storedLoadFilters, setStoredLoadFilters] = usePersistedJson(
     "tms:load-list-filters",
     EMPTY_TMS_LOAD_FILTERS,
@@ -102,6 +111,26 @@ export default function TmsPage() {
   const handleCopilotAssetsSynced = useCallback(
     () => refreshTripContextsQuiet(),
     [refreshTripContextsQuiet],
+  );
+
+  const handleRequestIgnoreLoad = useCallback((trip: TripContext) => {
+    setIgnoreTarget(trip);
+  }, []);
+
+  const confirmIgnoreLoad = useCallback(
+    async (note: string) => {
+      if (!ignoreTarget) {
+        return;
+      }
+      setIgnoringLoad(true);
+      const response = await ignoreTmsLoad(ignoreTarget.load.id, note);
+      setIgnoringLoad(false);
+      if (response.success) {
+        setIgnoreTarget(null);
+        await refreshTripContextsQuiet();
+      }
+    },
+    [ignoreTarget, refreshTripContextsQuiet],
   );
 
   useEffect(() => {
@@ -200,7 +229,11 @@ export default function TmsPage() {
         return false;
       }
 
-      if (loadFilter === "attention" && !loadNeedsAttention(trip)) {
+      if (loadFilter === "attention" && !loadCountsInIssuesFilter(trip)) {
+        return false;
+      }
+
+      if (loadFilter === "ignore" && !loadShowsInIgnoreFilter(trip)) {
         return false;
       }
 
@@ -357,10 +390,27 @@ export default function TmsPage() {
               inspectedStation={inspectedStation}
               onClearInspectedStation={() => setInspectedStation(null)}
               onCopilotSent={loadTripContexts}
+              onTripUpdated={refreshTripContextsQuiet}
+              onRequestIgnore={handleRequestIgnoreLoad}
             />
           </div>
         )}
       </div>
+
+      <TripIssueIgnoreModal
+        open={Boolean(ignoreTarget)}
+        loadSummary={
+          ignoreTarget
+            ? {
+                routeLabel: ignoreTarget.load.routeLabel,
+                companyLoad: String(ignoreTarget.load.companyLoad || ignoreTarget.load.openroadLoadId),
+              }
+            : null
+        }
+        submitting={ignoringLoad}
+        onClose={() => setIgnoreTarget(null)}
+        onConfirm={(note) => void confirmIgnoreLoad(note)}
+      />
     </DashboardShell>
   );
 }

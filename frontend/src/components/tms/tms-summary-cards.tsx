@@ -1,9 +1,14 @@
 import { text } from "@/constants/text";
-import { loadIsMissingCopilotTrip, loadIsReadyToSend, loadNeedsAttention } from "@/lib/trip-linkage-status";
+import {
+  loadCountsInIssuesFilter,
+  loadIsMissingCopilotTrip,
+  loadIsReadyToSend,
+  loadShowsInIgnoreFilter,
+} from "@/lib/trip-linkage-status";
 import { cn } from "@/lib/utils";
 import type { TripContext } from "@/types/tms";
 
-export type TmsLoadFilter = "all" | "ready" | "notOnCopilot" | "attention";
+export type TmsLoadFilter = "all" | "ready" | "notOnCopilot" | "attention" | "ignore";
 
 type TmsSummaryCardsProps = {
   trips: TripContext[];
@@ -20,7 +25,8 @@ export default function TmsSummaryCards({
 }: TmsSummaryCardsProps) {
   const readyCount = trips.filter(loadIsReadyToSend).length;
   const notOnCopilotCount = trips.filter(loadIsMissingCopilotTrip).length;
-  const attentionCount = trips.filter(loadNeedsAttention).length;
+  const attentionCount = trips.filter(loadCountsInIssuesFilter).length;
+  const ignoreCount = trips.filter(loadShowsInIgnoreFilter).length;
   const chips: Array<{ id: TmsLoadFilter; label: string; value: number; hint: string }> = [
     { id: "all", label: text.tms.filters.all, value: trips.length, hint: text.tms.filters.allHint },
     { id: "ready", label: text.tms.filters.ready, value: readyCount, hint: text.tms.filters.readyHint },
@@ -35,6 +41,12 @@ export default function TmsSummaryCards({
       label: text.tms.filters.attention,
       value: attentionCount,
       hint: text.tms.filters.attentionHint,
+    },
+    {
+      id: "ignore",
+      label: text.tms.filters.ignore,
+      value: ignoreCount,
+      hint: text.tms.filters.ignoreHint,
     },
   ];
 
@@ -63,11 +75,13 @@ export default function TmsSummaryCards({
               active
                 ? chip.id === "attention"
                   ? "bg-amber-500 text-white shadow-sm"
-                  : chip.id === "ready"
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : chip.id === "notOnCopilot"
-                      ? "bg-sky-600 text-white shadow-sm"
-                      : "bg-primary text-white shadow-sm"
+                  : chip.id === "ignore"
+                    ? "bg-slate-600 text-white shadow-sm"
+                    : chip.id === "ready"
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : chip.id === "notOnCopilot"
+                        ? "bg-sky-600 text-white shadow-sm"
+                        : "bg-primary text-white shadow-sm"
                 : "text-muted hover:bg-surface-muted hover:text-foreground",
             )}
           >

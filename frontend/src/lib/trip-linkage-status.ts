@@ -122,6 +122,19 @@ export function loadNeedsAttention(trip: TripContext) {
   return !loadIsReadyToSend(trip) && !loadIsMissingCopilotTrip(trip);
 }
 
+export function loadIsIgnored(trip: TripContext) {
+  return Boolean(trip.issueIgnore?.active);
+}
+
+/** Issues filter: needs attention and not operator-ignored. */
+export function loadCountsInIssuesFilter(trip: TripContext) {
+  return loadNeedsAttention(trip) && !loadIsIgnored(trip);
+}
+
+export function loadShowsInIgnoreFilter(trip: TripContext) {
+  return loadIsIgnored(trip);
+}
+
 export function hasPartialTelemetry(trip: TripContext) {
   const gpsUsable = hasUsableGps(trip);
   const fuelUsable = hasUsableFuel(trip);
@@ -138,7 +151,11 @@ export function canEstimateDrivingRoute(trip: TripContext) {
   return openStops >= 2;
 }
 
-export function getTripLinkageIssues(trip: TripContext): TripLinkageIssue[] {
+export function getTripLinkageIssues(trip: TripContext, options?: { includeIgnored?: boolean }): TripLinkageIssue[] {
+  if (loadIsIgnored(trip) && !options?.includeIgnored) {
+    return [];
+  }
+
   const issues: TripLinkageIssue[] = [];
   const { load, driver, vehicle, linkage } = trip;
 
@@ -318,6 +335,10 @@ function formatLoadListAttention(issues: TripLinkageIssue[]): string {
 
 /** Short label for the TMS load list when a load is in Issues. */
 export function getTripLoadListAttentionReason(trip: TripContext): string | null {
+  if (loadIsIgnored(trip)) {
+    return text.tms.issueIgnore.listLabel;
+  }
+
   if (!loadNeedsAttention(trip)) {
     return null;
   }

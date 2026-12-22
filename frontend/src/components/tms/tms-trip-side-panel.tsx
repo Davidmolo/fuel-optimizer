@@ -10,7 +10,7 @@ import { TripSidePanelTripContent } from "@/components/tms/trip-context-detail-p
 import TripRecommendationPanel from "@/components/tms/trip-recommendation-panel";
 import type { TripSidePanelTab } from "@/components/tms/types";
 import { formatPricePerGallon } from "@/lib/station-utils";
-import { getTripLinkageIssues } from "@/lib/trip-linkage-status";
+import { getTripLinkageIssues, loadCountsInIssuesFilter } from "@/lib/trip-linkage-status";
 import type { InspectedMapStation } from "@/lib/trip-route-map-markers";
 import type { Recommendation } from "@/types/recommendation";
 import type { TripContext } from "@/types/tms";
@@ -23,6 +23,8 @@ type TmsTripSidePanelProps = {
   inspectedStation: InspectedMapStation | null;
   onClearInspectedStation: () => void;
   onCopilotSent?: () => Promise<void> | void;
+  onTripUpdated?: () => void | Promise<void>;
+  onRequestIgnore?: (trip: TripContext) => void;
 };
 
 function inspectedKindLabel(kind?: InspectedMapStation["kind"]) {
@@ -93,8 +95,10 @@ export default function TmsTripSidePanel({
   inspectedStation,
   onClearInspectedStation,
   onCopilotSent,
+  onTripUpdated,
+  onRequestIgnore,
 }: TmsTripSidePanelProps) {
-  const issueCount = trip ? getTripLinkageIssues(trip).length : 0;
+  const issueCount = trip && loadCountsInIssuesFilter(trip) ? getTripLinkageIssues(trip).length : 0;
   const [tab, setTab] = useState<TripSidePanelTab>(() => pickDefaultTab(trip, issueCount));
 
   useEffect(() => {
@@ -120,7 +124,13 @@ export default function TmsTripSidePanel({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/30">
         {tab === "trip" ? (
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            {trip ? <TripSidePanelTripContent trip={trip} /> : null}
+            {trip ? (
+              <TripSidePanelTripContent
+                trip={trip}
+                onTripUpdated={onTripUpdated}
+                onRequestIgnore={onRequestIgnore}
+              />
+            ) : null}
             {showInspected && inspectedStation ? (
               <div className="border-t border-border px-3 py-2">
                 <InspectedStationCard station={inspectedStation} onClear={onClearInspectedStation} />

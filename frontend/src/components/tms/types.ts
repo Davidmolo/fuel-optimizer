@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { TripLinkageIssue } from "@/lib/trip-linkage-status";
 import type { TripContext, TripContextVehicle } from "@/types/tms";
 
 export type TripTelemetrySummaryProps = {
@@ -23,6 +24,25 @@ export type PlatformCrosswalkSection = {
 
 export type TripPlatformCrosswalkProps = {
   trip: TripContext;
+};
+
+export type TripIssueIgnoreModalProps = {
+  open: boolean;
+  loadSummary: { routeLabel: string; companyLoad: string } | null;
+  submitting: boolean;
+  onClose: () => void;
+  onConfirm: (note: string) => void;
+};
+
+export type TripIgnoredLoadPanelProps = {
+  trip: TripContext;
+  onRestored?: () => void | Promise<void>;
+};
+
+export type TripLinkageAlertsProps = {
+  issues: TripLinkageIssue[];
+  compact?: boolean;
+  hideLabel?: boolean;
 };
 
 export type TripSidePanelChromeProps = {

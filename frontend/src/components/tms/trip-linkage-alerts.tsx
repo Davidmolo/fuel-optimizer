@@ -1,13 +1,12 @@
+import type { TripLinkageAlertsProps } from "@/components/tms/types";
 import { text } from "@/constants/text";
-import type { TripLinkageIssue } from "@/lib/trip-linkage-status";
 import { cn } from "@/lib/utils";
 
-type TripLinkageAlertsProps = {
-  issues: TripLinkageIssue[];
-  compact?: boolean;
-};
-
-export default function TripLinkageAlerts({ issues, compact = false }: TripLinkageAlertsProps) {
+export default function TripLinkageAlerts({
+  issues,
+  compact = false,
+  hideLabel = false,
+}: TripLinkageAlertsProps) {
   if (issues.length === 0) {
     return null;
   }
@@ -17,7 +16,7 @@ export default function TripLinkageAlerts({ issues, compact = false }: TripLinka
 
   return (
     <section className="min-w-0" aria-label={label}>
-      <p className="section-label mb-2">{label}</p>
+      {hideLabel ? null : <p className="section-label mb-2">{label}</p>}
       <ul className={cn(compact ? "space-y-2.5" : "space-y-3")}>
         {issues.map((issue) => (
           <li key={issue.key} className="min-w-0 border-l-2 border-amber-400/85 pl-2.5">
