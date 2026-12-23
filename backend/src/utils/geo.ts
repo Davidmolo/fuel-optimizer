@@ -65,22 +65,70 @@ export function distanceToSegmentMiles(point: GeoPoint, segmentStart: GeoPoint, 
 }
 
 export function minDistanceToPolylineMiles(point: GeoPoint, polyline: GeoPoint[]) {
+  return nearestPointOnPolyline(point, polyline).distanceMiles;
+}
+
+export function nearestPointOnPolyline(point: GeoPoint, polyline: GeoPoint[]) {
   if (polyline.length === 0) {
-    return Number.POSITIVE_INFINITY;
+    return { point, distanceMiles: Number.POSITIVE_INFINITY };
   }
 
   if (polyline.length === 1) {
-    return haversineDistanceMiles(point, polyline[0]);
+    return { point: polyline[0], distanceMiles: haversineDistanceMiles(point, polyline[0]) };
   }
 
+  let bestPoint = polyline[0];
   let minDistance = Number.POSITIVE_INFINITY;
 
   for (let index = 0; index < polyline.length - 1; index += 1) {
-    const segmentDistance = distanceToSegmentMiles(point, polyline[index], polyline[index + 1]);
-    minDistance = Math.min(minDistance, segmentDistance);
+    const projected = nearestPointOnSegment(point, polyline[index], polyline[index + 1]);
+    if (projected.distanceMiles < minDistance) {
+      minDistance = projected.distanceMiles;
+      bestPoint = projected.point;
+    }
   }
 
-  return minDistance;
+  return { point: bestPoint, distanceMiles: minDistance };
+}
+
+function nearestPointOnSegment(point: GeoPoint, segmentStart: GeoPoint, segmentEnd: GeoPoint) {
+  const segmentLength = haversineDistanceMiles(segmentStart, segmentEnd);
+  if (segmentLength === 0) {
+    return { point: segmentStart, distanceMiles: haversineDistanceMiles(point, segmentStart) };
+  }
+
+  let low = 0;
+  let high = 1;
+  let bestFraction = 0;
+  let bestDistance = Number.POSITIVE_INFINITY;
+
+  for (let iteration = 0; iteration < 12; iteration += 1) {
+    const left = (2 * low + high) / 3;
+    const right = (low + 2 * high) / 3;
+    const leftPoint = interpolatePoint(segmentStart, segmentEnd, left);
+    const rightPoint = interpolatePoint(segmentStart, segmentEnd, right);
+    const leftDistance = haversineDistanceMiles(point, leftPoint);
+    const rightDistance = haversineDistanceMiles(point, rightPoint);
+
+    if (leftDistance < rightDistance) {
+      high = right;
+      if (leftDistance < bestDistance) {
+        bestDistance = leftDistance;
+        bestFraction = left;
+      }
+    } else {
+      low = left;
+      if (rightDistance < bestDistance) {
+        bestDistance = rightDistance;
+        bestFraction = right;
+      }
+    }
+  }
+
+  return {
+    point: interpolatePoint(segmentStart, segmentEnd, clamp(bestFraction, 0, 1)),
+    distanceMiles: bestDistance,
+  };
 }
 
 export function isPointInCorridor(point: GeoPoint, polyline: GeoPoint[], bufferMiles: number) {

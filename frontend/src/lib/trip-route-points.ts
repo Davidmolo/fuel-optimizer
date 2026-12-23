@@ -1,4 +1,4 @@
-import type { TripContext, TmsLoadDestination } from "@/types/tms";
+import type { TripContext, TripContextVehicle, TmsLoadDestination } from "@/types/tms";
 
 export type TripRouteMapPoint = {
   lat: number;
@@ -38,7 +38,10 @@ function formatStopLabel(destination: TmsLoadDestination) {
   return `${destination.position}. ${stopType}`;
 }
 
-export function buildTripRouteMapData(trip: TripContext | null): TripRouteMapData | null {
+export function buildTripRouteMapData(
+  trip: TripContext | null,
+  routeGps?: TripContextVehicle["gps"],
+): TripRouteMapData | null {
   if (!trip) {
     return null;
   }
@@ -57,11 +60,12 @@ export function buildTripRouteMapData(trip: TripContext | null): TripRouteMapDat
 
   const points = [...stopPoints];
 
-  if (trip.vehicle?.gps && isValidCoordinate(trip.vehicle.gps.latitude, trip.vehicle.gps.longitude)) {
+  const truckGps = routeGps ?? trip.vehicle?.gps;
+  if (truckGps && isValidCoordinate(truckGps.latitude, truckGps.longitude)) {
     points.push({
-      lat: trip.vehicle.gps.latitude,
-      lng: trip.vehicle.gps.longitude,
-      label: trip.vehicle.gps.formattedLocation || `Truck ${trip.load.truckUnit || "position"}`,
+      lat: truckGps.latitude,
+      lng: truckGps.longitude,
+      label: truckGps.formattedLocation || `Truck ${trip.load.truckUnit || "position"}`,
       kind: "truck",
     });
   }

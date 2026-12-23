@@ -74,6 +74,10 @@ function InspectedStationCard({
         {station.distanceAlongRouteMiles != null ? (
           <span>{text.map.milesFromTruck(station.distanceAlongRouteMiles.toFixed(0))}</span>
         ) : null}
+        {station.detourMiles != null && station.detourMinutes != null ? (
+          <span>{text.map.detourBadge(station.detourMiles.toFixed(1), String(station.detourMinutes))}</span>
+        ) : null}
+        {station.majorDetour ? <span className="font-semibold text-amber-800">{text.map.majorDetour}</span> : null}
       </div>
     </div>
   );
@@ -142,6 +146,19 @@ export default function TmsTripSidePanel({
         ) : (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
             {trip ? <SendToCopilotPanel trip={trip} onSent={onCopilotSent} /> : null}
+            {trip?.fuelingEvent ? (
+              <p className="px-4 pt-2 text-xs text-muted">
+                {trip.fuelingEvent.status === "confirmed" && trip.fuelingEvent.gallons != null
+                  ? text.map.fuelingConfirmed(trip.fuelingEvent.gallons.toFixed(0))
+                  : trip.fuelingEvent.status === "unmatched"
+                    ? text.map.fuelingUnmatched
+                    : trip.fuelingEvent.status === "mapping_failed"
+                      ? text.map.fuelingMappingFailed
+                      : trip.fuelingEvent.majorDetour
+                        ? text.map.majorDetour
+                        : text.map.fuelingStarted}
+              </p>
+            ) : null}
 
             {loading ? (
               <div className="flex flex-1 items-center justify-center px-4 py-6">

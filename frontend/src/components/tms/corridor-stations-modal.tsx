@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { IconSearch } from "@/components/common/icons";
 import Input from "@/components/common/input";
 import Modal from "@/components/common/modal";
+import { text } from "@/constants/text";
 import { formatPricePerGallon } from "@/lib/station-utils";
 import { cn } from "@/lib/utils";
 import type { CorridorStation, FuelPlan, RecommendationCorridor } from "@/types/recommendation";
@@ -107,6 +108,14 @@ export default function CorridorStationsModal({
                           : ""}
                       {!station.withinCurrentFuelRange ? " · Out of range" : ""}
                     </p>
+                    {station.detourMiles != null && station.detourMinutes != null ? (
+                      <p className="mt-0.5 text-xs text-muted">
+                        {text.map.detourBadge(station.detourMiles.toFixed(1), String(station.detourMinutes))}
+                      </p>
+                    ) : null}
+                    {station.majorDetour ? (
+                      <p className="mt-0.5 text-xs font-semibold text-amber-800">{text.map.majorDetour}</p>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2.5 font-semibold tabular-nums text-success">
                     {formatPricePerGallon(station.effectivePricePerGallon)}

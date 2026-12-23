@@ -73,6 +73,9 @@ export type InspectedMapStation = {
   priceEffectiveOn?: string;
   kind?: CorridorStationMarkerKind;
   badge?: string;
+  detourMiles?: number;
+  detourMinutes?: number;
+  majorDetour?: boolean;
 };
 
 export function toInspectedMapStation(
@@ -91,6 +94,9 @@ export function toInspectedMapStation(
     priceEffectiveOn: station.priceEffectiveOn,
     kind,
     badge,
+    detourMiles: station.detourMiles,
+    detourMinutes: station.detourMinutes,
+    majorDetour: station.majorDetour,
   };
 }
 

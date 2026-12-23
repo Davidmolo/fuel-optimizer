@@ -27,6 +27,8 @@ import {
 } from "../mappers/trip-context.mapper";
 import { isDemoDriver, normalizeVin } from "../utils/tms-normalize";
 import { listActiveIssueIgnoresForLoadIds } from "./tms-load-issue-ignore.service";
+import { latestFuelingEventForTruck } from "./fueling-event.service";
+import { FuelingEventModel, type FuelingEventDocument } from "../models/fueling-event.model";
 
 type ListActiveLoadsOptions = {
   truckUnit?: string;
@@ -38,6 +40,24 @@ const nameMatchCache = new Map<number, { at: number; matched: boolean }>();
 
 export function invalidateCopilotNameMatch(loadId: number) {
   nameMatchCache.delete(loadId);
+}
+
+function toFuelingEventView(event: FuelingEventDocument | null) {
+  if (!event) {
+    return undefined;
+  }
+
+  return {
+    status: event.status,
+    planStationId: event.planStationId,
+    stationName: event.stationName,
+    gallons: event.gallons,
+    amountPaid: event.amountPaid,
+    occurredAt: event.occurredAt?.toISOString(),
+    mappingError: event.mappingError,
+    majorDetour: event.majorDetour,
+    detourMiles: event.detourMiles,
+  };
 }
 
 /** Load ids whose one live CoPilot trip is named with that OpenRoad load id. */
@@ -363,12 +383,14 @@ async function buildTripContextForLoad(loadId: string): Promise<TripContextView>
 
   const ignoreByLoadId = await listActiveIssueIgnoresForLoadIds([load._id as import("mongoose").Types.ObjectId]);
   const issueIgnore = ignoreByLoadId.get(String(load._id));
+  const fuelingEvent = toFuelingEventView(await latestFuelingEventForTruck(load.truckUnit));
 
   return {
     load: loadView,
     driver,
     vehicle,
     issueIgnore,
+    fuelingEvent,
     linkage: {
       hasDriver,
       hasTruckAssignment,
@@ -474,10 +496,20 @@ export async function listTripContexts(actor?: FleetScopeActor | null) {
   ];
   const fleetVehicleFilter = fleetVehicleOrFilter.length > 0 ? { $or: fleetVehicleOrFilter } : null;
 
-  const [drivers, fleetVehicles] = await Promise.all([
+  const truckUnits = loads.map((load) => load.truckUnit).filter((unit): unit is string => Boolean(unit));
+  const [drivers, fleetVehicles, fuelingEvents] = await Promise.all([
     TmsDriverModel.find({ openroadDriverId: { $in: driverIds } }).lean(),
     fleetVehicleFilter ? FleetVehicleModel.find(fleetVehicleFilter).lean() : Promise.resolve([]),
+    truckUnits.length > 0
+      ? FuelingEventModel.find({ truckUnit: { $in: truckUnits } }).sort({ updatedAt: -1 }).lean()
+      : Promise.resolve([]),
   ]);
+  const fuelingByTruck = new Map<string, FuelingEventDocument>();
+  for (const event of fuelingEvents) {
+    if (!fuelingByTruck.has(event.truckUnit)) {
+      fuelingByTruck.set(event.truckUnit, event);
+    }
+  }
 
   const driversById = new Map(drivers.map((driver) => [driver.openroadDriverId, driver]));
   const vehiclesByOpenRoadId = new Map(
@@ -527,6 +559,7 @@ export async function listTripContexts(actor?: FleetScopeActor | null) {
       load: loadView,
       driver: driverDoc ? toDriverView(driverDoc) : undefined,
       vehicle,
+      fuelingEvent: toFuelingEventView(load.truckUnit ? fuelingByTruck.get(load.truckUnit) ?? null : null),
       linkage: {
         hasDriver,
         hasTruckAssignment,

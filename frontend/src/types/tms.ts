@@ -157,6 +157,17 @@ export type TripContext = {
   linkage: TripContextLinkage;
   copilot?: CopilotSendInfo;
   issueIgnore?: TripIssueIgnore;
+  fuelingEvent?: {
+    status: string;
+    planStationId?: string;
+    stationName?: string;
+    gallons?: number;
+    amountPaid?: number;
+    occurredAt?: string;
+    mappingError?: string;
+    majorDetour?: boolean;
+    detourMiles?: number;
+  };
 };
 
 export type TripContextListResponse = {
@@ -200,4 +211,5 @@ export type TripDrivingRoute = {
   polyline: Array<{ lat: number; lng: number }>;
   distanceMiles: number;
   durationMinutes: number;
+  truckGps?: TripContextVehicle["gps"];
 };

@@ -42,6 +42,7 @@ export type FleetVehicleDocument = {
   copilotStatus?: string;
   dispatcherName?: string;
   gps?: FleetGpsTelemetry;
+  gpsTrail?: FleetGpsTelemetry[];
   fuel?: FleetFuelTelemetry;
   engine?: FleetEngineStateTelemetry;
   registrySyncedAt?: Date;
@@ -104,6 +105,7 @@ const fleetVehicleSchema = new Schema<FleetVehicleDocument>(
     copilotStatus: { type: String, trim: true },
     dispatcherName: { type: String, trim: true, index: true },
     gps: { type: gpsTelemetrySchema },
+    gpsTrail: { type: [gpsTelemetrySchema], default: undefined },
     fuel: { type: fuelTelemetrySchema },
     engine: { type: engineStateTelemetrySchema },
     registrySyncedAt: { type: Date },

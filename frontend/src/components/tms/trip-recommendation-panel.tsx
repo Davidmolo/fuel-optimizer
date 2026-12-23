@@ -94,6 +94,10 @@ function FuelPlanStopCard({
           <span>{text.map.milesFromTruck(stop.distanceAlongRouteMiles.toFixed(0))}</span>
           {showHop ? <span>{text.map.milesAfterPrevious(hopMiles.toFixed(0))}</span> : null}
           {stop.suggestedGallons ? <span>~{stop.suggestedGallons} gal</span> : null}
+          {stop.detourMiles != null && stop.detourMinutes != null ? (
+            <span>{text.map.detourBadge(stop.detourMiles.toFixed(1), String(stop.detourMinutes))}</span>
+          ) : null}
+          {stop.majorDetour ? <span className="font-semibold text-amber-800">{text.map.majorDetour}</span> : null}
         </div>
       </div>
     );
@@ -123,6 +127,14 @@ function FuelPlanStopCard({
             <p className="text-[10px] font-medium tracking-wide text-muted uppercase">Gallons</p>
           </div>
         </div>
+        {stop.detourMiles != null && stop.detourMinutes != null ? (
+          <p className="mt-2 text-xs text-muted">
+            {text.map.detourBadge(stop.detourMiles.toFixed(1), String(stop.detourMinutes))}
+          </p>
+        ) : null}
+        {stop.majorDetour ? (
+          <p className="mt-1 text-xs font-semibold text-amber-800">{text.map.majorDetour}</p>
+        ) : null}
         {stop.reason ? <p className="mt-2 text-xs leading-snug text-muted">{stop.reason}</p> : null}
       </div>
     </div>

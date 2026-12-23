@@ -8,7 +8,9 @@ import {
   buildRecommendationRoutePolyline,
   buildRoutePolyline,
 } from "../../recommendation/services/route-corridor";
+import { buildReturnPathWaypoints } from "../../recommendation/services/off-route-detour";
 import type { TmsLoadDestinationView } from "../mappers/trip-context.mapper";
+import { fuelingEventNeedsReturnPath, latestFuelingEventForTruck } from "./fueling-event.service";
 import { getTripContext } from "./tms-query.service";
 
 function toTruckPosition(gps?: { latitude: number; longitude: number }): GeoPoint | undefined {
@@ -51,10 +53,25 @@ export function buildTripDrivingWaypoints(options: {
 
 export async function getTripDrivingRoute(identifier: string) {
   const trip = await getTripContext(identifier);
-  const waypoints = buildTripDrivingWaypoints({
-    truckPosition: toTruckPosition(trip.vehicle?.gps),
+  const truckPosition = toTruckPosition(trip.vehicle?.gps);
+  let waypoints = buildTripDrivingWaypoints({
+    truckPosition,
     destinations: trip.load.destinations,
   });
+
+  const fuelingEvent = await latestFuelingEventForTruck(trip.load.truckUnit);
+  if (truckPosition && fuelingEventNeedsReturnPath(fuelingEvent)) {
+    const remaining = trip.load.destinations
+      .filter((stop) => !stop.completed && stop.lat !== undefined && stop.lng !== undefined)
+      .map((stop) => ({ lat: stop.lat as number, lng: stop.lng as number }));
+    const originalRoute = buildRoutePolyline({
+      destinations: trip.load.destinations,
+      includeCompletedStops: false,
+    });
+    if (originalRoute.length >= 2) {
+      waypoints = buildReturnPathWaypoints(truckPosition, originalRoute, remaining);
+    }
+  }
 
   if (waypoints.length < 2) {
     throw new HttpError(
@@ -73,5 +90,6 @@ export async function getTripDrivingRoute(identifier: string) {
     distanceMiles: route.distanceMiles,
     durationMinutes: route.durationMinutes,
     source: usesTrimbleRouting() ? ("trimble" as const) : ("osrm" as const),
+    truckGps: truckPosition ? trip.vehicle?.gps : undefined,
   };
 }

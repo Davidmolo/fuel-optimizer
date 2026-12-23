@@ -35,6 +35,16 @@ export type CorridorStation = {
   priceEffectiveOn?: string;
   distanceAlongRouteMiles: number;
   withinCurrentFuelRange: boolean;
+  corridorDistanceMiles?: number;
+  detourMiles?: number;
+  detourMinutes?: number;
+  majorDetour?: boolean;
+  connector?: {
+    routePoint: { lat: number; lng: number };
+    station: { lat: number; lng: number };
+    outboundPath?: Array<{ lat: number; lng: number }>;
+    returnPath?: Array<{ lat: number; lng: number }>;
+  };
 };
 
 export type FuelPlanStop = {
@@ -56,6 +66,16 @@ export type FuelPlanStop = {
   effectivePricePerGallon: number;
   suggestedGallons?: number;
   reason: string;
+  corridorDistanceMiles?: number;
+  detourMiles?: number;
+  detourMinutes?: number;
+  majorDetour?: boolean;
+  connector?: {
+    routePoint: { lat: number; lng: number };
+    station: { lat: number; lng: number };
+    outboundPath?: Array<{ lat: number; lng: number }>;
+    returnPath?: Array<{ lat: number; lng: number }>;
+  };
 };
 
 export type FuelPlan = {

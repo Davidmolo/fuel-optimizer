@@ -10,6 +10,7 @@ import { RelayFuelTransactionModel } from "../../reports/models/relay-fuel-trans
 import { RelayDriverModel } from "../models/relay-driver.model";
 import { mapRelayDriverFields } from "../mappers/fuel-station.mapper";
 import { syncMerchantContractsFromStations } from "../../contract/services/contract-merchant-sync.service";
+import { confirmRelayFillsFromArchive } from "../../tms/services/fueling-event.service";
 
 const DEFAULT_TRANSACTION_LOOKBACK_DAYS = 30;
 const SCHEDULED_TRANSACTION_LOOKBACK_DAYS = 2;
@@ -183,6 +184,7 @@ export async function syncRelayTransactions(options: TransactionSyncOptions = {}
     results.push(await syncRelayTransactionsForAccount(account, window));
   }
   const merchantContracts = await syncMerchantContractsFromStations();
+  const relayFillConfirmation = await confirmRelayFillsFromArchive();
 
   return {
     window,
@@ -190,6 +192,7 @@ export async function syncRelayTransactions(options: TransactionSyncOptions = {}
     totalTransactionCount: results.reduce((sum, result) => sum + result.transactionCount, 0),
     totalStationCount: 0,
     merchantContracts,
+    relayFillConfirmation,
   };
 }
 

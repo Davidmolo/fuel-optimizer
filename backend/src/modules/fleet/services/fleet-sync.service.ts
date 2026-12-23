@@ -1,6 +1,7 @@
 import { getSamsaraVehicleStats, listSamsaraVehicles } from "../../../integrations/samsara";
 import { normalizeVin } from "../../../utils/fleet-identifiers";
 import { markFuelStopGpsProximity } from "../../tms/services/fuel-stop-gps-proximity";
+import { detectFuelingForActiveLoads } from "../../tms/services/fueling-event.service";
 import { FleetVehicleModel } from "../models/fleet-vehicle.model";
 
 function isVehicleActive(vehicle: { name: string; tags?: Array<{ name: string }> }) {
@@ -161,6 +162,9 @@ export async function syncFleetTelemetry() {
             filter: { samsaraId: stat.id },
             update: {
               $set: update,
+              ...(gps
+                ? { $push: { gpsTrail: { $each: [gps], $slice: -8 } } }
+                : {}),
               $setOnInsert: {
                 samsaraId: stat.id,
                 isActive: true,
@@ -176,12 +180,14 @@ export async function syncFleetTelemetry() {
   }
 
   const fuelStopProximity = await markFuelStopGpsProximity(gpsSamples);
+  const fuelingDetection = await detectFuelingForActiveLoads();
 
   return {
     telemetryCount: stats.length,
     missingRegistryCount,
     telemetrySyncedAt: syncedAt.toISOString(),
     fuelStopProximity,
+    fuelingDetection,
   };
 }
 

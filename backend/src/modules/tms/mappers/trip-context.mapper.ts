@@ -140,6 +140,17 @@ export type TripContextView = {
     hasMatchedCopilotTrip: boolean;
   };
   copilot?: CopilotSendView;
+  fuelingEvent?: {
+    status: string;
+    planStationId?: string;
+    stationName?: string;
+    gallons?: number;
+    amountPaid?: number;
+    occurredAt?: string;
+    mappingError?: string;
+    majorDetour?: boolean;
+    detourMiles?: number;
+  };
 };
 
 function toFuelStopView(fuelStop: TrimbleTripFuelStopRecord): TrimbleTripFuelStopView {

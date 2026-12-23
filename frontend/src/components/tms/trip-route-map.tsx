@@ -1,23 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { apiRequest } from "@/lib/api";
-import { getMappableFuelStations } from "@/lib/station-utils";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   buildCorridorStationMarkerHtml,
   buildStopMarkerHtml,
   buildTruckMarkerHtml,
   estimateCorridorLineWeight,
-  getCorridorStationBadge,
   resolveCorridorStationMarkerKind,
   toInspectedMapStation,
   type InspectedMapStation,
 } from "@/lib/trip-route-map-markers";
 import { buildTripRouteMapData, remainingRoutePlace, truckMarkerHeading } from "@/lib/trip-route-points";
+import { useTripDrivingRoute } from "@/hooks/use-trip-driving-route";
 import TripRouteMapLegend from "@/components/tms/trip-route-map-legend";
 import { getTripRouteMapHint } from "@/lib/trip-linkage-status";
 import type { CorridorStation, FuelPlan } from "@/types/recommendation";
-import type { FuelStation, StationListResponse } from "@/types/station";
 import type { TripContext, TripDrivingRoute } from "@/types/tms";
 import { text } from "@/constants/text";
 
@@ -38,7 +35,48 @@ type LeafletNamespace = typeof import("leaflet");
 
 const ROUTE_COLOR = "#2563eb";
 const CORRIDOR_COLOR = "#38bdf8";
-const FUEL_STATION_COLOR = "#ea580c";
+const OFF_ROUTE_CONNECTOR_MIN_MILES = 0.2;
+
+function plannedFuelStopIds(fuelPlan?: FuelPlan) {
+  if (fuelPlan?.stops?.length) {
+    return fuelPlan.stops.map((stop) => stop.relayLocationId);
+  }
+
+  return [fuelPlan?.now?.relayLocationId, fuelPlan?.then?.relayLocationId].filter(
+    (id): id is string => Boolean(id),
+  );
+}
+
+function isOnRouteStation(station: CorridorStation) {
+  return (
+    station.corridorDistanceMiles !== undefined &&
+    station.corridorDistanceMiles < OFF_ROUTE_CONNECTOR_MIN_MILES
+  );
+}
+
+function visibleMapStations(corridor: CorridorStation[] | undefined, fuelPlan?: FuelPlan) {
+  const plannedIds = new Set(plannedFuelStopIds(fuelPlan));
+  return (corridor ?? []).filter(
+    (station) =>
+      Number.isFinite(station.latitude) &&
+      Number.isFinite(station.longitude) &&
+      (plannedIds.has(station.relayLocationId) || isOnRouteStation(station)),
+  );
+}
+
+function plannedFuelStops(fuelPlan?: FuelPlan) {
+  return fuelPlan?.stops?.length ? fuelPlan.stops : [fuelPlan?.now, fuelPlan?.then].filter(Boolean);
+}
+
+function connectorRoadCoords(connector: NonNullable<FuelPlan["now"]>["connector"]) {
+  const outbound = connector?.outboundPath ?? [];
+  const inbound = connector?.returnPath ?? [];
+  if (outbound.length < 2 || inbound.length < 2) {
+    return [];
+  }
+
+  return [...outbound, ...inbound].map((point) => [point.lat, point.lng] as [number, number]);
+}
 
 function formatRouteSummary(route: TripDrivingRoute) {
   return `${route.distanceMiles.toLocaleString()} mi · ${route.durationMinutes.toLocaleString()} min drive`;
@@ -77,7 +115,6 @@ export default function TripRouteMap({
   const routeLayersRef = useRef<import("leaflet").LayerGroup | null>(null);
   const stationLayersRef = useRef<import("leaflet").LayerGroup | null>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
-  const fuelStationsRef = useRef<FuelStation[]>([]);
   const corridorStationsRef = useRef<CorridorStation[] | undefined>(undefined);
   const highlightStationIdsRef = useRef<string[]>([]);
   const fuelPlanRef = useRef<FuelPlan | undefined>(undefined);
@@ -85,23 +122,16 @@ export default function TripRouteMap({
   const selectedStationIdRef = useRef<string | null>(null);
   const onStationSelectRef = useRef<TripRouteMapProps["onStationSelect"]>(onStationSelect);
 
-  const mapData = useMemo(() => buildTripRouteMapData(trip), [trip]);
-  const [drivingRoute, setDrivingRoute] = useState<TripDrivingRoute | null>(null);
-  const [routeLoading, setRouteLoading] = useState(false);
-  const [routeError, setRouteError] = useState<string | null>(null);
-  const [fuelStations, setFuelStations] = useState<FuelStation[]>([]);
-  const [stationsLoading, setStationsLoading] = useState(false);
-  const [stationsError, setStationsError] = useState<string | null>(null);
+  const { drivingRoute, routeError, routeLoading } = useTripDrivingRoute(trip);
+  const truckGps = drivingRoute?.truckGps ?? trip?.vehicle?.gps;
+  const mapData = useMemo(() => buildTripRouteMapData(trip, truckGps), [trip, truckGps]);
+  const fittedKeyRef = useRef<string | null>(null);
   const useCorridorStations = corridorStations !== undefined;
   const mappableCorridorStations = useMemo(
-    () =>
-      corridorStations?.filter(
-        (station) => Number.isFinite(station.latitude) && Number.isFinite(station.longitude),
-      ) ?? [],
-    [corridorStations],
+    () => visibleMapStations(corridorStations, fuelPlan),
+    [corridorStations, fuelPlan],
   );
-  const mappableStations = useMemo(() => getMappableFuelStations(fuelStations), [fuelStations]);
-  const stationCount = useCorridorStations ? mappableCorridorStations.length : mappableStations.length;
+  const stationCount = mappableCorridorStations.length;
   const routeHint = getTripRouteMapHint(trip, {
     hasMapData: Boolean(mapData),
     hasDrivingRoute: Boolean(drivingRoute),
@@ -111,7 +141,6 @@ export default function TripRouteMap({
 
   const renderStationMarkers = useCallback(
     (
-      stations: FuelStation[],
       corridor: CorridorStation[] | undefined,
       highlightedIds: string[],
       plan?: FuelPlan,
@@ -127,172 +156,55 @@ export default function TripRouteMap({
       const L = leafletModule;
       stationLayers.clearLayers();
 
-      if (corridor) {
-        const cheapestId =
-          plan?.now || plan?.stops?.length ? corridor[0]?.relayLocationId : undefined;
-        const plannedStopIds = plan?.stops?.length
-          ? plan.stops.map((stop) => stop.relayLocationId)
-          : undefined;
-        const fillNowId = plan?.now?.relayLocationId;
-        const fillThenId = plan?.then?.relayLocationId;
-        const selectedId = selectedStationIdRef.current;
+      const mapStations = visibleMapStations(corridor, plan);
+      const cheapestId =
+        plan?.now || plan?.stops?.length ? corridor?.[0]?.relayLocationId : undefined;
+      const plannedStopIds = plannedFuelStopIds(plan);
+      const fillNowId = plan?.now?.relayLocationId;
+      const fillThenId = plan?.then?.relayLocationId;
+      const selectedId = selectedStationIdRef.current;
 
-        for (const station of corridor) {
-          const kind = resolveCorridorStationMarkerKind(station, {
-            cheapestId,
-            fillNowId,
-            fillThenId,
-            plannedStopIds,
-          });
-          const plannedIndex = plannedStopIds?.indexOf(station.relayLocationId) ?? -1;
-          const badge =
-            plannedIndex >= 0
-              ? text.map.fuelStop(plannedIndex + 1)
-              : getCorridorStationBadge(kind, plan);
-          const selected = selectedId === station.relayLocationId;
-          const marker = L.marker([station.latitude, station.longitude], {
-            icon: L.divIcon({
-              className: "",
-              html: buildCorridorStationMarkerHtml(station, kind, badge, selected),
-              iconSize: [104, 52],
-              iconAnchor: [52, 26],
-            }),
-            zIndexOffset:
-              markerZIndex(kind) +
-              (selected ? 200 : 0) +
-              (highlightedIds.includes(station.relayLocationId) ? 150 : 0) +
-              (primaryId && station.relayLocationId === primaryId && kind === "in-range" ? 80 : 0),
-          }).addTo(stationLayers);
-
-          marker.on("click", () => {
-            onStationSelectRef.current?.(toInspectedMapStation(station, kind, badge));
-          });
-        }
-
-        return;
-      }
-
-      for (const station of getMappableFuelStations(stations)) {
-        const marker = L.circleMarker([station.latitude, station.longitude], {
-          radius: 4,
-          color: "#ffffff",
-          weight: 1,
-          fillColor: FUEL_STATION_COLOR,
-          fillOpacity: 0.85,
+      for (const station of mapStations) {
+        const plannedIndex = plannedStopIds.indexOf(station.relayLocationId);
+        const kind =
+          plannedIndex >= 0
+            ? resolveCorridorStationMarkerKind(station, {
+                cheapestId,
+                fillNowId,
+                fillThenId,
+                plannedStopIds,
+              })
+            : station.withinCurrentFuelRange
+              ? "in-range"
+              : "out-of-range";
+        const badge = plannedIndex >= 0 ? text.map.fuelStop(plannedIndex + 1) : undefined;
+        const selected = selectedId === station.relayLocationId;
+        const marker = L.marker([station.latitude, station.longitude], {
+          icon: L.divIcon({
+            className: "",
+            html: buildCorridorStationMarkerHtml(station, kind, badge, selected),
+            iconSize: [104, 52],
+            iconAnchor: [52, 26],
+          }),
+          zIndexOffset:
+            markerZIndex(kind) +
+            (selected ? 200 : 0) +
+            (highlightedIds.includes(station.relayLocationId) ? 150 : 0) +
+            (primaryId && station.relayLocationId === primaryId && kind === "in-range" ? 80 : 0),
         }).addTo(stationLayers);
 
         marker.on("click", () => {
-          onStationSelectRef.current?.({
-            relayLocationId: station.relayLocationId,
-            merchantDisplayName: station.merchantName || station.name || "Fuel stop",
-            name: station.name,
-            city: station.city,
-            state: station.state,
-            effectivePricePerGallon: station.discountedPricePerUnit ?? station.retailPricePerUnit,
-          });
+          const inspected = toInspectedMapStation(station, kind, badge);
+          onStationSelectRef.current?.(
+            plannedIndex >= 0
+              ? inspected
+              : { ...inspected, detourMiles: undefined, detourMinutes: undefined, majorDetour: undefined },
+          );
         });
       }
     },
     [],
   );
-
-  useEffect(() => {
-    const loadId = trip?.load.id;
-
-    if (!loadId) {
-      setDrivingRoute(null);
-      setRouteError(null);
-      setRouteLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-
-    // Drop the previous load's road polyline immediately so switching loads never
-    // keeps painting the first route while the next one is still fetching.
-    setDrivingRoute(null);
-    setRouteError(null);
-    setRouteLoading(true);
-
-    async function loadDrivingRoute() {
-      try {
-        const response = await apiRequest<TripDrivingRoute>(`/api/v1/tms/trip-context/${loadId}/route`);
-
-        if (cancelled) {
-          return;
-        }
-
-        if (!response.success || !response.data) {
-          setDrivingRoute(null);
-          setRouteError(response.message || "Failed to load driving route");
-          return;
-        }
-
-        setDrivingRoute(response.data);
-      } catch {
-        if (!cancelled) {
-          setDrivingRoute(null);
-          setRouteError("Failed to load driving route");
-        }
-      } finally {
-        if (!cancelled) {
-          setRouteLoading(false);
-        }
-      }
-    }
-
-    void loadDrivingRoute();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [trip?.load.id]);
-
-  useEffect(() => {
-    if (useCorridorStations) {
-      setStationsLoading(false);
-      setStationsError(null);
-      return;
-    }
-
-    let cancelled = false;
-
-    async function loadFuelStations() {
-      setStationsLoading(true);
-      setStationsError(null);
-
-      try {
-        const response = await apiRequest<StationListResponse>("/api/v1/stations?activeOnly=true");
-
-        if (cancelled) {
-          return;
-        }
-
-        if (!response.success || !response.data) {
-          setFuelStations([]);
-          setStationsError(response.message || "Failed to load Relay fuel stations");
-          return;
-        }
-
-        setFuelStations(response.data.items);
-      } catch {
-        if (!cancelled) {
-          setFuelStations([]);
-          setStationsError("Failed to load Relay fuel stations");
-        }
-      } finally {
-        if (!cancelled) {
-          setStationsLoading(false);
-        }
-      }
-    }
-
-    void loadFuelStations();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [useCorridorStations]);
 
   useEffect(() => {
     let cancelled = false;
@@ -342,7 +254,6 @@ export default function TripRouteMap({
       observer.observe(containerRef.current);
       resizeObserverRef.current = observer;
       renderStationMarkers(
-        fuelStationsRef.current,
         corridorStationsRef.current,
         highlightStationIdsRef.current,
         fuelPlanRef.current,
@@ -365,18 +276,16 @@ export default function TripRouteMap({
   }, [renderStationMarkers]);
 
   useEffect(() => {
-    fuelStationsRef.current = fuelStations;
     corridorStationsRef.current = corridorStations;
     highlightStationIdsRef.current = highlightStationIds;
     fuelPlanRef.current = fuelPlan;
     primaryStationIdRef.current = primaryStationId;
     selectedStationIdRef.current = selectedStationId;
     onStationSelectRef.current = onStationSelect;
-    renderStationMarkers(fuelStations, corridorStations, highlightStationIds, fuelPlan, primaryStationId);
+    renderStationMarkers(corridorStations, highlightStationIds, fuelPlan, primaryStationId);
   }, [
     corridorStations,
     fuelPlan,
-    fuelStations,
     highlightStationIds,
     onStationSelect,
     primaryStationId,
@@ -425,13 +334,30 @@ export default function TripRouteMap({
       }).addTo(routeLayers);
     }
 
+    for (const stop of plannedFuelStops(fuelPlan)) {
+      const connector = stop?.connector;
+      if (!connector || (stop.corridorDistanceMiles ?? 0) < OFF_ROUTE_CONNECTOR_MIN_MILES) {
+        continue;
+      }
+      const roadCoords = connectorRoadCoords(connector);
+      if (roadCoords.length < 2) {
+        continue;
+      }
+      L.polyline(roadCoords, {
+        color: stop?.majorDetour ? "#b45309" : "#7c3aed",
+        weight: 3,
+        opacity: 0.9,
+        dashArray: "6 6",
+      }).addTo(routeLayers);
+    }
+
     for (const point of mapData.points) {
       const isTruck = point.kind === "truck";
 
       if (isTruck) {
         const nextPoint = routeCoords[1];
         const heading = truckMarkerHeading(
-          trip?.vehicle?.gps,
+          truckGps,
           { lat: point.lat, lng: point.lng },
           nextPoint ? { lat: nextPoint[0], lng: nextPoint[1] } : undefined,
         );
@@ -472,21 +398,29 @@ export default function TripRouteMap({
             (point) => [point.lat, point.lng] as [number, number],
           );
 
-    if (boundsPoints.length > 0) {
+    const loadId = trip?.load.id ?? null;
+    const fitKey = loadId ? `${loadId}:${drivingRoute ? "route" : "pending"}` : null;
+    if (!loadId) {
+      fittedKeyRef.current = null;
+    }
+
+    if (fitKey && fittedKeyRef.current !== fitKey && boundsPoints.length > 0) {
       const bounds = L.latLngBounds(boundsPoints);
       map.fitBounds(bounds, {
         paddingTopLeft: [28, 72],
         paddingBottomRight: [72, 72],
         maxZoom: 14,
       });
+      fittedKeyRef.current = fitKey;
     }
   }, [
     corridorBufferMiles,
     demoMode,
     drivingRoute,
+    fuelPlan,
     mapData,
-    mappableCorridorStations,
     trip,
+    truckGps,
     useCorridorStations,
   ]);
 
@@ -554,7 +488,7 @@ export default function TripRouteMap({
                 {formatRouteSummary(drivingRoute)}
               </span>
             ) : null}
-            {!routeLoading && !stationsLoading && stationCount > 0 ? (
+            {!routeLoading && stationCount > 0 ? (
               <span className="rounded-full bg-white/92 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm ring-1 ring-border">
                 {text.map.fuelStopsOnRoute(stationCount.toLocaleString())}
               </span>
@@ -563,14 +497,10 @@ export default function TripRouteMap({
         ) : null}
       </div>
 
-      {routeHint || stationsError || (!stationsLoading && mappableStations.length === 0) ? (
+      {routeHint ? (
         <div className="pointer-events-none absolute inset-x-0 top-[4.25rem] z-[400] px-2">
           <div className="max-w-lg rounded-lg border border-amber-200 bg-warning-muted/95 px-3 py-1.5 shadow-sm">
-            {routeHint ? <p className="text-xs text-amber-800">{routeHint}</p> : null}
-            {stationsError ? <p className="text-xs text-amber-800">{stationsError}</p> : null}
-            {!stationsLoading && mappableStations.length === 0 && !stationsError ? (
-              <p className="text-xs text-amber-800">{text.map.waitingForPrices}</p>
-            ) : null}
+            <p className="text-xs text-amber-800">{routeHint}</p>
           </div>
         </div>
       ) : null}

@@ -55,6 +55,7 @@ import {
   resolveDemoFuelPercent,
 } from "./recommendation-demo.service";
 import { shortlistStationsForRouting } from "./station-shortlist";
+import { attachStopDetour, attachStopRoadDetour, buildReturnPathWaypoints } from "./off-route-detour";
 
 export type GetRecommendationOptions = {
   customerSlug?: string;
@@ -158,10 +159,25 @@ export async function getRecommendationForTruck(identifier: string, options: Get
     });
   }
 
-  const routeWaypoints = buildRecommendationRoutePolyline({
+  let routeWaypoints = buildRecommendationRoutePolyline({
     truckPosition: { lat: truckLatitude, lng: truckLongitude },
     destinations: activeTripContext.load.destinations,
   });
+
+  if (activeTripContext.fuelingEvent && !activeTripContext.fuelingEvent.majorDetour
+    && (activeTripContext.fuelingEvent.status === "started" || activeTripContext.fuelingEvent.status === "confirmed")) {
+    const remaining = activeTripContext.load.destinations
+      .filter((stop) => !stop.completed && stop.lat !== undefined && stop.lng !== undefined)
+      .map((stop) => ({ lat: stop.lat as number, lng: stop.lng as number }));
+    const freightRoute = remaining;
+    if (freightRoute.length >= 2) {
+      routeWaypoints = buildReturnPathWaypoints(
+        { lat: truckLatitude, lng: truckLongitude },
+        freightRoute,
+        remaining,
+      );
+    }
+  }
 
   if (routeWaypoints.length < 2) {
     return buildRecommendationView({
@@ -409,7 +425,7 @@ export async function getRecommendationForTruck(identifier: string, options: Get
     config: recommendationConfig,
     candidates: chainCandidates,
   });
-  const fuelPlan =
+  const fuelPlanRaw =
     corridorStations.length > 0 || fuelChain.stops.length > 0 || fuelChain.canReachDestination
       ? buildFuelPlanFromChain({
           fuelPercent,
@@ -417,6 +433,24 @@ export async function getRecommendationForTruck(identifier: string, options: Get
           chain: fuelChain,
         })
       : undefined;
+  const fuelPlanWithDetours = fuelPlanRaw
+    ? {
+        ...fuelPlanRaw,
+        stops: fuelPlanRaw.stops?.map((stop) => attachStopDetour(stop, corridorStations)),
+        now: fuelPlanRaw.now ? attachStopDetour(fuelPlanRaw.now, corridorStations) : undefined,
+        then: fuelPlanRaw.then ? attachStopDetour(fuelPlanRaw.then, corridorStations) : undefined,
+      }
+    : undefined;
+  const fuelPlan = fuelPlanWithDetours
+    ? {
+        ...fuelPlanWithDetours,
+        stops: fuelPlanWithDetours.stops
+          ? await Promise.all(fuelPlanWithDetours.stops.map((stop) => attachStopRoadDetour(stop)))
+          : undefined,
+        now: fuelPlanWithDetours.now ? await attachStopRoadDetour(fuelPlanWithDetours.now) : undefined,
+        then: fuelPlanWithDetours.then ? await attachStopRoadDetour(fuelPlanWithDetours.then) : undefined,
+      }
+    : undefined;
   const noFuelStopNeeded =
     Boolean(fuelPlan?.canReachDestination) && (fuelPlan?.stops?.length ?? 0) === 0 && !fuelPlan?.now;
   const remainingRanked = useRadialSearch

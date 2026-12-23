@@ -285,6 +285,12 @@ export const text = {
     priceDate: (date: string) => `Price date ${date}`,
     yourTruck: "Your truck",
     demoTruckLabel: "Demo truck",
+    detourBadge: (miles: string, minutes: string) => `${miles} mi detour · ${minutes} min`,
+    majorDetour: "Major detour",
+    fuelingStarted: "Fueling detected",
+    fuelingConfirmed: (gallons: string) => `Fill confirmed · ${gallons} gal`,
+    fuelingUnmatched: "Relay fill has no GPS match",
+    fuelingMappingFailed: "Relay station ID did not match a plan pin",
   },
   fleet: {
     freshness: {

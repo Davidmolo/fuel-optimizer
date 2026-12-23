@@ -29,6 +29,7 @@ import {
 } from "@/lib/tms-load-filters";
 import { ignoreTmsLoad } from "@/lib/tms-load-ignore-api";
 import { usePersistedBoolean, usePersistedJson } from "@/lib/use-persisted-state";
+import { newerTripGps, useSelectedTripRefresh } from "@/hooks/use-selected-trip-refresh";
 import type { Recommendation } from "@/types/recommendation";
 import type { TripContext, TripContextListResponse } from "@/types/tms";
 
@@ -74,7 +75,9 @@ export default function TmsPage() {
           return response.data?.items[0] ?? null;
         }
 
-        return response.data?.items.find((item) => item.load.id === current.load.id) ?? response.data?.items[0] ?? null;
+        const next =
+          response.data?.items.find((item) => item.load.id === current.load.id) ?? response.data?.items[0] ?? null;
+        return next ? newerTripGps(current, next) : null;
       });
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Failed to load trip contexts");
@@ -96,7 +99,9 @@ export default function TmsPage() {
           return response.data?.items[0] ?? null;
         }
 
-        return response.data?.items.find((item) => item.load.id === current.load.id) ?? response.data?.items[0] ?? null;
+        const next =
+          response.data?.items.find((item) => item.load.id === current.load.id) ?? response.data?.items[0] ?? null;
+        return next ? newerTripGps(current, next) : null;
       });
       return true;
     } catch {
@@ -107,6 +112,20 @@ export default function TmsPage() {
   useEffect(() => {
     void loadTripContexts();
   }, [loadTripContexts]);
+
+  const mergeSelectedTrip = useCallback((trip: TripContext) => {
+    setSelectedTrip((current) => (current?.load.id === trip.load.id ? newerTripGps(current, trip) : current));
+    setData((current) =>
+      current
+        ? {
+            ...current,
+            items: current.items.map((item) => (item.load.id === trip.load.id ? newerTripGps(item, trip) : item)),
+          }
+        : current,
+    );
+  }, []);
+
+  useSelectedTripRefresh(selectedTrip?.load.id, mergeSelectedTrip);
 
   const handleCopilotAssetsSynced = useCallback(
     () => refreshTripContextsQuiet(),
@@ -188,7 +207,7 @@ export default function TmsPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedTrip]);
+  }, [selectedTrip?.load.id, selectedTrip?.load.truckUnit, selectedTrip?.linkage.isReadyForRecommendation]);
 
   const recommendationMatchesSelection = Boolean(
     recommendation && selectedTrip && recommendation.tripContext.load.id === selectedTrip.load.id,
