@@ -201,7 +201,10 @@ export default function TmsPage() {
 
     const ids = new Set<string>();
 
-    if (recommendation.primary?.relayLocationId) {
+    const needsFuelStop = Boolean(
+      recommendation.fuelPlan?.now || recommendation.fuelPlan?.stops?.length,
+    );
+    if (needsFuelStop && recommendation.primary?.relayLocationId) {
       ids.add(recommendation.primary.relayLocationId);
     }
 
@@ -372,7 +375,8 @@ export default function TmsPage() {
                   }
                   fuelPlan={recommendationMatchesSelection ? recommendation?.fuelPlan : undefined}
                   primaryStationId={
-                    recommendationMatchesSelection
+                    recommendationMatchesSelection &&
+                    (recommendation?.fuelPlan?.now || recommendation?.fuelPlan?.stops?.length)
                       ? recommendation?.primary?.relayLocationId
                       : undefined
                   }

@@ -30,7 +30,9 @@ import { rankFuelStops } from "./recommendation.engine";
 import {
   buildRecommendationRoutePolyline,
   buildRouteCorridor,
+  isCollapsedRecommendationRoute,
   isDegenerateRecommendationRoute,
+  remainingCorridorBufferMiles,
 } from "./route-corridor";
 import {
   buildDrivingRoutePolyline,
@@ -238,7 +240,8 @@ export async function getRecommendationForTruck(identifier: string, options: Get
     });
   }
 
-  const useRadialSearch = isDegenerateRecommendationRoute(routePolyline.routeLengthMiles);
+  const nearDestination = isDegenerateRecommendationRoute(routePolyline.routeLengthMiles);
+  const useRadialSearch = isCollapsedRecommendationRoute(routePolyline.routeLengthMiles);
   const searchMode = useRadialSearch ? ("radial" as const) : ("corridor" as const);
   const stationSearchRadiusMiles = useRadialSearch
     ? Math.min(fuelRange.usableRangeMiles, recommendationConfig.maxSearchAheadMiles)
@@ -372,7 +375,10 @@ export async function getRecommendationForTruck(identifier: string, options: Get
     stations: rankedStationInputs,
     drivingDistances,
     options: {
-      corridorBufferMiles: recommendationConfig.corridorBufferMiles,
+      corridorBufferMiles: remainingCorridorBufferMiles(
+        routePolyline.routeLengthMiles,
+        recommendationConfig.corridorBufferMiles,
+      ),
       maxAlternates: recommendationConfig.maxAlternates,
       aheadToleranceMiles: recommendationConfig.minAheadOnRouteMiles,
       useEstimatedDistances: useEstimatedDistances || useRadialSearch,
@@ -404,15 +410,51 @@ export async function getRecommendationForTruck(identifier: string, options: Get
     candidates: chainCandidates,
   });
   const fuelPlan =
-    corridorStations.length > 0 || fuelChain.stops.length > 0
+    corridorStations.length > 0 || fuelChain.stops.length > 0 || fuelChain.canReachDestination
       ? buildFuelPlanFromChain({
           fuelPercent,
           config: recommendationConfig,
           chain: fuelChain,
         })
       : undefined;
+  const noFuelStopNeeded =
+    Boolean(fuelPlan?.canReachDestination) && (fuelPlan?.stops?.length ?? 0) === 0 && !fuelPlan?.now;
+  const remainingRanked = useRadialSearch
+    ? ranked
+    : {
+        ...ranked,
+        primary:
+          ranked.primary && ranked.primary.distanceAlongRouteMiles <= routePolyline.routeLengthMiles
+            ? ranked.primary
+            : undefined,
+        alternates: ranked.alternates.filter(
+          (station) => station.distanceAlongRouteMiles <= routePolyline.routeLengthMiles,
+        ),
+      };
 
-  if (!ranked.primary && corridorStations.length === 0 && fuelChain.stops.length === 0) {
+  if (noFuelStopNeeded) {
+    const demoPrefix = isDemo ? "[Demo] " : "";
+    const atDestinationPrefix = nearDestination ? "At/near destination — " : "";
+    return buildRecommendationView({
+      tripContext: activeTripContext,
+      status: "ready",
+      message: `${demoPrefix}${atDestinationPrefix}Remaining route is within fuel range. No fuel stop needed.`,
+      fuelRange,
+      corridor: {
+        bufferMiles: corridor.bufferMiles,
+        pointCount: corridor.pointCount,
+        routeLengthMiles: routePolyline.routeLengthMiles,
+      },
+      corridorStations,
+      fuelPlan,
+      filterStats,
+      routingProvider,
+      isDemo,
+      searchMode,
+    });
+  }
+
+  if (!remainingRanked.primary && corridorStations.length === 0 && fuelChain.stops.length === 0) {
     return buildRecommendationView({
       tripContext: activeTripContext,
       status: "no_candidates",
@@ -438,7 +480,7 @@ export async function getRecommendationForTruck(identifier: string, options: Get
     (chainPrimaryStop
       ? corridorStations.find((station) => station.relayLocationId === chainPrimaryStop.relayLocationId)
       : undefined) ?? corridorStations[0];
-  const primary = ranked.primary ?? (primaryStation ? {
+  const primary = remainingRanked.primary ?? (primaryStation ? {
     relayAccount: primaryStation.relayAccount,
     relayLocationId: primaryStation.relayLocationId,
     merchantName: primaryStation.merchantName,
@@ -478,7 +520,7 @@ export async function getRecommendationForTruck(identifier: string, options: Get
   }
 
   const demoPrefix = isDemo ? "[Demo] " : "";
-  const atDestinationPrefix = useRadialSearch ? "At/near destination — " : "";
+  const atDestinationPrefix = nearDestination ? "At/near destination — " : "";
   const requiredStopCount = fuelPlan?.stops?.length ?? 0;
   const readyMessage =
     requiredStopCount > 1
@@ -489,7 +531,9 @@ export async function getRecommendationForTruck(identifier: string, options: Get
           ? `Cheapest contracted stop on route: ${primary.merchantName ?? primary.pricing.merchantDisplayName} at $${primary.effectivePricePerGallon.toFixed(3)}/gal.`
           : fuelPlan?.now
             ? `Add fuel now, then continue toward destination.`
-            : "Fuel stop recommendation generated successfully.";
+            : fuelPlan?.canReachDestination
+              ? "Remaining route is within fuel range. No fuel stop needed."
+              : "Fuel stop recommendation generated successfully.";
   const gapSuffix = fuelPlan?.blockedReason ? ` ${fuelPlan.blockedReason}` : "";
 
   return buildRecommendationView({
@@ -503,7 +547,7 @@ export async function getRecommendationForTruck(identifier: string, options: Get
       routeLengthMiles: routePolyline.routeLengthMiles,
     },
     primary,
-    alternates: ranked.alternates,
+    alternates: remainingRanked.alternates,
     corridorStations,
     fuelPlan,
     filterStats,

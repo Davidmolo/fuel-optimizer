@@ -2,7 +2,11 @@ import type { TripManagementStopInput, TripManagementStopType } from "../../../i
 import { distanceAlongPolylineMiles, type GeoPoint } from "../../../utils/geo";
 import type { TrimbleTripStopRecord } from "../models/tms-load.model";
 import { isTrimbleFuelStopArrived } from "./fuel-stop-status";
-import { mapLoadDestinationsToTripStops, type GeocodedLoadStop } from "./map-load-to-trip-stops";
+import {
+  mapLoadDestinationsToTripStops,
+  type GeocodedLoadStop,
+  type RemainingTripStopOptions,
+} from "./map-load-to-trip-stops";
 
 const TRIP_STOP_TYPES = new Set<TripManagementStopType>([
   "Origin",
@@ -120,8 +124,9 @@ export function buildTripStopsWithFuelStops(
   loadDestinations: GeocodedLoadStop[],
   recommendedStations: FuelStopStationInput[],
   routePolyline: GeoPoint[],
+  options: RemainingTripStopOptions = {},
 ): { stops: TripManagementStopInput[]; fuelStopIndexes: BuiltFuelStopIndex[] } {
-  const base = mapLoadDestinationsToTripStops(loadDestinations);
+  const base = mapLoadDestinationsToTripStops(loadDestinations, options);
   if (base.length < 2 || recommendedStations.length === 0) {
     return { stops: base, fuelStopIndexes: [] };
   }

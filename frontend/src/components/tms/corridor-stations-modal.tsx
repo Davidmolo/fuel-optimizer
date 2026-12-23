@@ -110,6 +110,9 @@ export default function CorridorStationsModal({
                   </td>
                   <td className="px-3 py-2.5 font-semibold tabular-nums text-success">
                     {formatPricePerGallon(station.effectivePricePerGallon)}
+                    {station.priceEffectiveOn ? (
+                      <p className="mt-0.5 text-[11px] font-normal text-muted">{station.priceEffectiveOn}</p>
+                    ) : null}
                   </td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-muted">
                     {station.distanceAlongRouteMiles.toFixed(0)}

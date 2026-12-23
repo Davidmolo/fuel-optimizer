@@ -70,6 +70,7 @@ export type InspectedMapStation = {
   state?: string;
   effectivePricePerGallon?: number;
   distanceAlongRouteMiles?: number;
+  priceEffectiveOn?: string;
   kind?: CorridorStationMarkerKind;
   badge?: string;
 };
@@ -87,6 +88,7 @@ export function toInspectedMapStation(
     state: station.state,
     effectivePricePerGallon: station.effectivePricePerGallon,
     distanceAlongRouteMiles: station.distanceAlongRouteMiles,
+    priceEffectiveOn: station.priceEffectiveOn,
     kind,
     badge,
   };
@@ -104,6 +106,10 @@ export function buildCorridorStationMarkerHtml(
       ? ""
       : `$${station.effectivePricePerGallon.toFixed(3)}`;
   const title = escapeHtml(station.merchantDisplayName);
+  const dateHtml =
+    style.showPrice && station.priceEffectiveOn
+      ? `<span style="display:block;margin-top:2px;font-size:9px;font-weight:600;color:#fef3c7;">${escapeHtml(station.priceEffectiveOn)}</span>`
+      : "";
   const badgeHtml = badge
     ? `<span style="display:block;margin-top:2px;font-size:9px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#fef3c7;">${escapeHtml(badge)}</span>`
     : "";
@@ -126,6 +132,7 @@ export function buildCorridorStationMarkerHtml(
         ${style.showPrice && price ? `<span>${price}</span>` : ""}
       </div>
       ${badgeHtml}
+      ${dateHtml}
       <span style="
         margin-top:3px;
         max-width:96px;
@@ -175,7 +182,8 @@ export function buildCorridorStationPopupHtml(
   `;
 }
 
-export function buildTruckMarkerHtml(label: string) {
+export function buildTruckMarkerHtml(label: string, headingDegrees?: number) {
+  const rotation = Number.isFinite(headingDegrees) ? Number(headingDegrees) : 0;
   return `
     <div style="display:flex;flex-direction:column;align-items:center;">
       <div style="
@@ -186,7 +194,10 @@ export function buildTruckMarkerHtml(label: string) {
         border:3px solid #fff;
         box-shadow:0 2px 10px rgba(15,23,42,0.3);
         font-size:17px;
-      ">🚛</div>
+        transform:rotate(${rotation}deg);
+      ">
+        <span style="display:block;transform:rotate(-90deg);">➤</span>
+      </div>
       <span style="
         margin-top:4px;
         padding:2px 8px;
@@ -223,11 +234,11 @@ export function getCorridorStationBadge(
   fuelPlan?: FuelPlan,
 ): string | undefined {
   if (kind === "fill-now") {
-    return "Now";
+    return "Fuel 1";
   }
 
   if (kind === "fill-then") {
-    return fuelPlan?.then ? "Next" : "Cheapest";
+    return fuelPlan?.then ? "Later fill" : "Cheapest";
   }
 
   if (kind === "cheapest") {

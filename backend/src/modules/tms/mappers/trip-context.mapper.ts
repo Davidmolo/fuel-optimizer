@@ -6,6 +6,7 @@ import type {
 } from "../../fleet/models/fleet-vehicle.model";
 import type { TelemetryFreshness } from "../../fleet/mappers/fleet-vehicle.mapper";
 import type { TmsLoadDocument, TrimbleTripFuelStopRecord } from "../models/tms-load.model";
+import { derivePickupState, withDerivedStopCompletion, type PickupState } from "../utils/stop-progress";
 
 export type TmsLoadDestinationView = {
   position: number;
@@ -16,6 +17,8 @@ export type TmsLoadDestinationView = {
   lat?: number;
   lng?: number;
   appointmentDate?: string;
+  timeIn?: string;
+  timeOut?: string;
   completed: boolean;
 };
 
@@ -64,6 +67,7 @@ export type TmsLoadView = {
   truckUnit?: string;
   openroadTruckId?: number;
   destinations: TmsLoadDestinationView[];
+  pickupState: PickupState;
   trimbleTrip?: TrimbleTripSummaryView;
   syncedAt?: string;
   updatedAt: string;
@@ -190,7 +194,7 @@ export function toTmsLoadView(load: TmsLoadDocument): TmsLoadView {
     primaryDriverId: load.primaryDriverId,
     truckUnit: load.truckUnit,
     openroadTruckId: load.openroadTruckId,
-    destinations: load.destinations.map((destination) => ({
+    destinations: withDerivedStopCompletion(load.destinations, load.status).map((destination) => ({
       position: destination.position,
       stopType: destination.stopType,
       companyName: destination.companyName,
@@ -199,8 +203,11 @@ export function toTmsLoadView(load: TmsLoadDocument): TmsLoadView {
       lat: destination.lat,
       lng: destination.lng,
       appointmentDate: destination.appointmentDate,
+      timeIn: destination.timeIn ? new Date(destination.timeIn).toISOString() : undefined,
+      timeOut: destination.timeOut ? new Date(destination.timeOut).toISOString() : undefined,
       completed: destination.completed,
     })),
+    pickupState: derivePickupState(load.destinations, load.status),
     trimbleTrip: trimble
       ? {
           alkTripId: trimble.alkTripId,

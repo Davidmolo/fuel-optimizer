@@ -9,6 +9,7 @@ import TripSidePanelChrome from "@/components/tms/trip-side-panel-chrome";
 import { TripSidePanelTripContent } from "@/components/tms/trip-context-detail-panel";
 import TripRecommendationPanel from "@/components/tms/trip-recommendation-panel";
 import type { TripSidePanelTab } from "@/components/tms/types";
+import { text } from "@/constants/text";
 import { formatPricePerGallon } from "@/lib/station-utils";
 import { getTripLinkageIssues, loadCountsInIssuesFilter } from "@/lib/trip-linkage-status";
 import type { InspectedMapStation } from "@/lib/trip-route-map-markers";
@@ -69,8 +70,9 @@ function InspectedStationCard({
       {place ? <p className="mt-0.5 truncate text-xs text-muted">{place}</p> : null}
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
         <span className="font-semibold text-success">{formatPricePerGallon(station.effectivePricePerGallon)}</span>
+        {station.priceEffectiveOn ? <span>{text.map.priceDate(station.priceEffectiveOn)}</span> : null}
         {station.distanceAlongRouteMiles != null ? (
-          <span>{station.distanceAlongRouteMiles.toFixed(0)} mi ahead</span>
+          <span>{text.map.milesFromTruck(station.distanceAlongRouteMiles.toFixed(0))}</span>
         ) : null}
       </div>
     </div>

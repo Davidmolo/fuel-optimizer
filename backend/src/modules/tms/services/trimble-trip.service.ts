@@ -47,6 +47,8 @@ import {
   mergeFuelStopStatusFromTripResponse,
 } from "./fuel-stop-status";
 import { mapLoadDestinationsToTripStops } from "./map-load-to-trip-stops";
+import { getTripDrivingRoute } from "./trip-route.service";
+import { withDerivedStopCompletion } from "../utils/stop-progress";
 import {
   isActiveTabletTripStatus,
   loadTripMatchMessage,
@@ -257,6 +259,60 @@ async function resolveFleetVehicleForLoad(load: TmsLoadDocument) {
   const unit = load.truckUnit?.trim();
   if (!unit) return null;
   return FleetVehicleModel.findOne({ unitNumber: unit, isActive: true }).lean();
+}
+
+async function truckPositionForLoad(load: TmsLoadDocument) {
+  const vehicle = await FleetVehicleModel.findOne({
+    $or: [
+      ...(load.openroadTruckId ? [{ openroadTruckId: load.openroadTruckId }] : []),
+      ...(load.truckUnit?.trim() ? [{ unitNumber: load.truckUnit.trim() }] : []),
+    ],
+  }).lean();
+  const lat = vehicle?.gps?.latitude;
+  const lng = vehicle?.gps?.longitude;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return undefined;
+  }
+  return { lat: lat as number, lng: lng as number };
+}
+
+async function remainingTripStopOptions(load: TmsLoadDocument) {
+  return {
+    loadStatus: load.status,
+    truckPosition: await truckPositionForLoad(load),
+  };
+}
+
+async function remainingRoutePolyline(load: TmsLoadDocument, fallback: GeoPoint[]) {
+  try {
+    const remaining = await getTripDrivingRoute(String(load.openroadLoadId));
+    return remaining.polyline.length >= 2 ? remaining.polyline : fallback;
+  } catch (error) {
+    if (fallback.length >= 2) {
+      return fallback;
+    }
+    throw error;
+  }
+}
+
+function withFinishedFreightLocked(
+  stops: TripManagementStopResponse[] | undefined,
+  load: TmsLoadDocument,
+) {
+  const destinations = withDerivedStopCompletion(load.destinations, load.status);
+  return (stops ?? []).map((stop) => {
+    const lat = Number(stop.location?.coords?.lat);
+    const lon = Number(stop.location?.coords?.lon);
+    const finished = destinations.some(
+      (destination) =>
+        destination.completed &&
+        Number.isFinite(destination.lat) &&
+        Number.isFinite(destination.lng) &&
+        Math.abs(Number(destination.lat) - lat) < 0.01 &&
+        Math.abs(Number(destination.lng) - lon) < 0.01,
+    );
+    return finished ? { ...stop, arrived: true, completed: true } : stop;
+  });
 }
 
 async function resolveTspDriverIdFromLoad(load: TmsLoadDocument): Promise<string | null> {
@@ -527,7 +583,7 @@ export async function planTrimbleTripForLoad(
     }
   }
 
-  const stops = mapLoadDestinationsToTripStops(load.destinations);
+  const stops = mapLoadDestinationsToTripStops(load.destinations, await remainingTripStopOptions(load));
   if (stops.length < 2) {
     throw new HttpError(
       "Load needs at least two geocoded stops (lat/lng) before a Trimble trip can be planned. Sync Open Road TMS first.",
@@ -737,7 +793,7 @@ export async function dispatchTrimbleTripForLoad(
   const stops =
     load.trimbleTrip?.stops && load.trimbleTrip.stops.length >= 2
       ? recordsToTripManagementStops(load.trimbleTrip.stops)
-      : mapLoadDestinationsToTripStops(load.destinations);
+      : mapLoadDestinationsToTripStops(load.destinations, await remainingTripStopOptions(load));
   if (stops.length < 2) {
     throw new HttpError(
       "Load needs at least two geocoded stops before a Trimble trip can be dispatched.",
@@ -936,22 +992,27 @@ export async function attachFuelStopToTrimbleTripForLoad(
   const recommendation = await getRecommendationForTruck(String(load.openroadLoadId), {
     customerSlug: options.customerSlug,
     relayAccount: options.relayAccount,
-    routePolylineOverride: routePolyline.length >= 2 ? routePolyline : undefined,
     demo: options.demo,
     demoFuelPercent: options.demoFuelPercent,
   });
 
   const plannedStations = resolvePlannedFuelStations(recommendation.fuelPlan?.stops);
+  const remainingOptions = await remainingTripStopOptions(load);
   let stops: TripManagementStopInput[];
   let fuelStopRecords: TrimbleTripFuelStopRecord[] = [];
   let clearFuelStop = false;
 
   if (recommendation.status === "ready" && plannedStations.length > 0) {
-    const built = buildTripStopsWithFuelStops(load.destinations, plannedStations, routePolyline);
+    const built = buildTripStopsWithFuelStops(
+      load.destinations,
+      plannedStations,
+      await remainingRoutePolyline(load, routePolyline),
+      remainingOptions,
+    );
     stops = built.stops;
     fuelStopRecords = buildFuelStopRecords(plannedStations, built.fuelStopIndexes);
   } else {
-    stops = mapLoadDestinationsToTripStops(load.destinations);
+    stops = mapLoadDestinationsToTripStops(load.destinations, remainingOptions);
     clearFuelStop = true;
   }
 
@@ -1051,14 +1112,13 @@ async function updateFuelStopsOnTabletTrip(
   const recommendation = await getRecommendationForTruck(String(load.openroadLoadId), {
     customerSlug: options.customerSlug,
     relayAccount: options.relayAccount,
-    routePolylineOverride: snapshotBefore.routePolyline.length >= 2 ? snapshotBefore.routePolyline : undefined,
   });
 
   const plannedStations = resolvePlannedFuelStations(recommendation.fuelPlan?.stops);
   const built = rebuildTripStopsPreservingCompleted(
-    snapshotBefore.trip.stops ?? [],
+    withFinishedFreightLocked(snapshotBefore.trip.stops, load),
     plannedStations,
-    snapshotBefore.routePolyline,
+    await remainingRoutePolyline(load, snapshotBefore.routePolyline),
   );
 
   if (built.stops.length < 1) {
@@ -1281,7 +1341,7 @@ export async function dispatchTrimbleTripWithFuelStopForLoad(
   const stops =
     load.trimbleTrip?.stops && load.trimbleTrip.stops.length >= 2
       ? recordsToTripManagementStops(load.trimbleTrip.stops)
-      : mapLoadDestinationsToTripStops(load.destinations);
+      : mapLoadDestinationsToTripStops(load.destinations, await remainingTripStopOptions(load));
 
   if (stops.length < 2) {
     throw new HttpError("Cannot dispatch without at least two stops.", 400);

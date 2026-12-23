@@ -13,7 +13,8 @@ import {
   toInspectedMapStation,
   type InspectedMapStation,
 } from "@/lib/trip-route-map-markers";
-import { buildTripRouteMapData } from "@/lib/trip-route-points";
+import { buildTripRouteMapData, remainingRoutePlace, truckMarkerHeading } from "@/lib/trip-route-points";
+import TripRouteMapLegend from "@/components/tms/trip-route-map-legend";
 import { getTripRouteMapHint } from "@/lib/trip-linkage-status";
 import type { CorridorStation, FuelPlan } from "@/types/recommendation";
 import type { FuelStation, StationListResponse } from "@/types/station";
@@ -127,7 +128,8 @@ export default function TripRouteMap({
       stationLayers.clearLayers();
 
       if (corridor) {
-        const cheapestId = corridor[0]?.relayLocationId;
+        const cheapestId =
+          plan?.now || plan?.stops?.length ? corridor[0]?.relayLocationId : undefined;
         const plannedStopIds = plan?.stops?.length
           ? plan.stops.map((stop) => stop.relayLocationId)
           : undefined;
@@ -145,7 +147,7 @@ export default function TripRouteMap({
           const plannedIndex = plannedStopIds?.indexOf(station.relayLocationId) ?? -1;
           const badge =
             plannedIndex >= 0
-              ? String(plannedIndex + 1)
+              ? text.map.fuelStop(plannedIndex + 1)
               : getCorridorStationBadge(kind, plan);
           const selected = selectedId === station.relayLocationId;
           const marker = L.marker([station.latitude, station.longitude], {
@@ -427,10 +429,16 @@ export default function TripRouteMap({
       const isTruck = point.kind === "truck";
 
       if (isTruck) {
+        const nextPoint = routeCoords[1];
+        const heading = truckMarkerHeading(
+          trip?.vehicle?.gps,
+          { lat: point.lat, lng: point.lng },
+          nextPoint ? { lat: nextPoint[0], lng: nextPoint[1] } : undefined,
+        );
         L.marker([point.lat, point.lng], {
           icon: L.divIcon({
             className: "",
-            html: buildTruckMarkerHtml(demoMode ? "Demo truck" : "Your truck"),
+            html: buildTruckMarkerHtml(demoMode ? text.map.demoTruckLabel : text.map.yourTruck, heading),
             iconSize: [88, 58],
             iconAnchor: [44, 29],
           }),
@@ -441,7 +449,8 @@ export default function TripRouteMap({
         continue;
       }
 
-      const stopNumber = point.position ? String(point.position) : "•";
+      const stopPrefix = point.stopType?.includes("pick") ? "P" : point.stopType?.includes("del") ? "D" : "";
+      const stopNumber = point.position ? `${stopPrefix}${point.position}` : "•";
       L.marker([point.lat, point.lng], {
         icon: L.divIcon({
           className: "",
@@ -477,21 +486,32 @@ export default function TripRouteMap({
     drivingRoute,
     mapData,
     mappableCorridorStations,
+    trip,
     useCorridorStations,
   ]);
 
   const selectedRouteLabel = trip?.load.routeLabel?.trim() || null;
   const selectedLoadRef =
     trip?.load.companyLoad?.trim() || trip?.load.customerLoad?.trim() || null;
+  const remainingPlace = remainingRoutePlace(trip);
+  const pickupState = trip?.load.pickupState;
   const mapHint = trip
     ? routeLoading
-      ? "Updating map for the selected load..."
-      : useCorridorStations
-        ? `Fuel stops within ${corridorBufferMiles} mi of driving route`
-        : demoMode
-          ? "Demo truck position along the Open Road route"
-          : "Driving route from truck to remaining Open Road stops"
-    : "Select a load to preview its route";
+      ? text.map.updating
+      : pickupState === "at_shipper"
+        ? text.map.atShipper
+        : remainingPlace && pickupState === "picked_up"
+          ? text.map.pickedUpTo(remainingPlace)
+          : remainingPlace && pickupState === "not_started"
+            ? text.map.notPickedUpTo(remainingPlace)
+            : remainingPlace
+              ? text.map.remainingTo(remainingPlace)
+              : useCorridorStations
+                ? text.map.corridorHint(corridorBufferMiles)
+                : demoMode
+                  ? text.map.demoTruck
+                  : text.map.remainingFromTruck
+    : text.map.selectLoad;
 
   return (
     <div className={fill ? "relative isolate z-0 h-full min-h-[28rem] lg:min-h-0" : "relative isolate z-0"}>
@@ -506,7 +526,7 @@ export default function TripRouteMap({
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[400] flex flex-wrap items-start justify-between gap-2 p-2 pr-12">
         <div className="pointer-events-auto max-w-[min(100%,28rem)] rounded-xl border border-border/80 bg-white/92 px-3 py-2 shadow-[0_8px_20px_rgba(15,23,42,0.08)] backdrop-blur-sm">
-          <h2 className="text-sm font-semibold text-foreground">Route map</h2>
+          <h2 className="text-sm font-semibold text-foreground">{text.map.title}</h2>
           {selectedRouteLabel ? (
             <p className="mt-0.5 truncate text-xs font-medium text-foreground" title={selectedRouteLabel}>
               {selectedRouteLabel}
@@ -526,7 +546,7 @@ export default function TripRouteMap({
                   className="inline-block h-3 w-3 animate-spin-slow rounded-full border-2 border-border border-t-primary"
                   aria-hidden="true"
                 />
-                Calculating route...
+                {text.map.calculating}
               </span>
             ) : null}
             {!routeLoading && drivingRoute ? (
@@ -536,7 +556,7 @@ export default function TripRouteMap({
             ) : null}
             {!routeLoading && !stationsLoading && stationCount > 0 ? (
               <span className="rounded-full bg-white/92 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm ring-1 ring-border">
-                {stationCount.toLocaleString()} stops
+                {text.map.fuelStopsOnRoute(stationCount.toLocaleString())}
               </span>
             ) : null}
           </div>
@@ -558,52 +578,12 @@ export default function TripRouteMap({
       {!mapData && trip ? (
         <div className="absolute inset-0 z-[350] flex items-center justify-center bg-slate-100/90">
           <p className="max-w-sm px-4 text-center text-sm text-muted">
-            No coordinates on this load yet. Sync from Open Road TMS once stop lat/lng is available.
+            {text.map.noCoordinates}
           </p>
         </div>
       ) : null}
 
-      <div className="pointer-events-none absolute bottom-2 left-2 z-[400] max-w-[calc(100%-4.5rem)]">
-        <div className="flex flex-wrap gap-x-3 gap-y-1 rounded-xl border border-border/80 bg-white/92 px-2.5 py-1.5 shadow-[0_8px_20px_rgba(15,23,42,0.08)] backdrop-blur-sm">
-          {mapData ? (
-            <>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-                <span className="text-sm">🚛</span>
-                Truck
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-                <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary text-[8px] font-bold text-white">
-                  1
-                </span>
-                Stop
-              </span>
-            </>
-          ) : null}
-          {useCorridorStations ? (
-            <>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-                <span className="h-1.5 w-6 rounded-full bg-[#38bdf8]/50" />
-                Corridor
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-                <span className="rounded-full bg-[#ca8a04] px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                  Cheapest
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-                <span className="rounded-full bg-[#7c3aed] px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                  Now
-                </span>
-              </span>
-            </>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-              <span className="h-2 w-2 rounded-full bg-[#ea580c]" />
-              Relay station
-            </span>
-          )}
-        </div>
-      </div>
+      <TripRouteMapLegend hasTrip={Boolean(mapData)} useCorridorStations={useCorridorStations} />
     </div>
   );
 }

@@ -32,6 +32,7 @@ export type CorridorStation = {
   latitude: number;
   longitude: number;
   effectivePricePerGallon: number;
+  priceEffectiveOn?: string;
   distanceAlongRouteMiles: number;
   withinCurrentFuelRange: boolean;
 };
@@ -49,7 +50,9 @@ export type FuelPlanStop = {
   longitude?: number;
   distanceMiles: number;
   distanceAlongRouteMiles: number;
+  milesFromPreviousStop?: number;
   absoluteAlongRouteMiles?: number;
+  priceEffectiveOn?: string;
   effectivePricePerGallon: number;
   suggestedGallons?: number;
   reason: string;

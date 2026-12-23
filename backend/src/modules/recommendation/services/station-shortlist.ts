@@ -4,12 +4,14 @@ import {
   isPointAheadOnPolyline,
   isPointInCorridor,
   minDistanceToPolylineMiles,
+  polylineLengthMiles,
   type GeoPoint,
 } from "../../../utils/geo";
 import type { ContractPricingResult } from "../../contract/services/contract-pricing.engine";
 import type { FuelStationDocument } from "../../station/models/fuel-station.model";
 import type { RecommendationConfigValues } from "../constants";
 import type { FuelRangeEstimate } from "./fuel-range";
+import { remainingCorridorBufferMiles } from "./route-corridor";
 
 export type StationShortlistInput = {
   truckPosition: GeoPoint;
@@ -55,6 +57,12 @@ export function resolvePreFilterDistanceMiles(config: RecommendationConfigValues
 export function shortlistStationsForRouting(input: StationShortlistInput): StationShortlistResult {
   const searchAheadMiles = resolveSearchAheadMiles(input.config, input.fuelRange);
   const preFilterDistanceMiles = resolvePreFilterDistanceMiles(input.config, input.fuelRange);
+  const truckAlongRouteMiles = distanceAlongPolylineMiles(input.truckPosition, input.routePolyline);
+  const remainingRouteMiles = Math.max(0, polylineLengthMiles(input.routePolyline) - truckAlongRouteMiles);
+  const corridorBufferMiles = remainingCorridorBufferMiles(
+    remainingRouteMiles,
+    input.config.corridorBufferMiles,
+  );
 
   const stats: StationShortlistStats = {
     totalStations: input.stations.length,
@@ -91,7 +99,7 @@ export function shortlistStationsForRouting(input: StationShortlistInput): Stati
       lng: station.longitude,
     };
 
-    if (!isPointInCorridor(stationPoint, input.routePolyline, input.config.corridorBufferMiles)) {
+    if (!isPointInCorridor(stationPoint, input.routePolyline, corridorBufferMiles)) {
       continue;
     }
 

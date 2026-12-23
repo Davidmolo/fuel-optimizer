@@ -165,6 +165,8 @@ describe("buildFuelPlanFromChain", () => {
     assert.equal(plan.now?.relayLocationId, plan.stops?.[0]?.relayLocationId);
     assert.equal(plan.then?.relayLocationId, plan.stops?.[1]?.relayLocationId);
     assert.equal(plan.isLowFuel, true);
+    assert.ok((plan.stops?.[1]?.distanceAlongRouteMiles ?? 0) > (plan.stops?.[0]?.distanceAlongRouteMiles ?? 0));
+    assert.equal(plan.stops?.[1]?.milesFromPreviousStop, plan.stops?.[1]?.distanceMiles);
   });
 
   it("surfaces opportunistic cheapest when no required stops", () => {
@@ -181,5 +183,21 @@ describe("buildFuelPlanFromChain", () => {
     assert.deepEqual(plan.stops, []);
     assert.equal(plan.canReachCheapestDirectly, true);
     assert.equal(plan.now?.relayLocationId, "cheap");
+  });
+
+  it("does not suggest a cheapest fill past the remaining destination", () => {
+    const chain = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 3,
+      fuelPercent: 29,
+      fuelRange: { ...baseFuelRange, usableRangeMiles: 137 },
+      config,
+      candidates: [candidate("cheap", 93, 3.1)],
+    });
+
+    const plan = buildFuelPlanFromChain({ fuelPercent: 29, config, chain });
+    assert.equal(plan.canReachDestination, true);
+    assert.deepEqual(plan.stops, []);
+    assert.equal(plan.now, undefined);
   });
 });

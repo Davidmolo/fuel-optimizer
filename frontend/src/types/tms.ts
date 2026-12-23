@@ -7,6 +7,8 @@ export type TmsLoadDestination = {
   lat?: number;
   lng?: number;
   appointmentDate?: string;
+  timeIn?: string;
+  timeOut?: string;
   completed: boolean;
 };
 
@@ -55,6 +57,7 @@ export type TmsLoad = {
   truckUnit?: string;
   openroadTruckId?: number;
   destinations: TmsLoadDestination[];
+  pickupState?: "not_started" | "at_shipper" | "picked_up";
   trimbleTrip?: TrimbleTripSummary;
   syncedAt?: string;
   updatedAt: string;
@@ -90,6 +93,8 @@ export type TripContextVehicle = {
   gps?: {
     latitude: number;
     longitude: number;
+    headingDegrees?: number;
+    speedMilesPerHour?: number;
     formattedLocation?: string;
     freshness: "live" | "held" | "stale" | "missing";
     recordedAt: string;

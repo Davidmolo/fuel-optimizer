@@ -71,19 +71,6 @@ export function buildRecommendationRoutePolyline(options: {
     includeCompletedStops: false,
   });
 
-  if (forwardPolyline.length >= 2 && polylineLengthMiles(forwardPolyline) >= 10) {
-    return forwardPolyline;
-  }
-
-  const tripPolyline = buildRoutePolyline({
-    destinations: options.destinations,
-    includeCompletedStops: true,
-  });
-
-  if (tripPolyline.length >= 2 && polylineLengthMiles(tripPolyline) > polylineLengthMiles(forwardPolyline)) {
-    return tripPolyline;
-  }
-
   if (forwardPolyline.length >= 2) {
     return forwardPolyline;
   }
@@ -102,7 +89,18 @@ export function buildRecommendationRoutePolyline(options: {
 }
 
 export const DEGENERATE_ROUTE_MILES = 10;
+export const COLLAPSED_ROUTE_MILES = 1;
 
 export function isDegenerateRecommendationRoute(routeLengthMiles: number) {
   return routeLengthMiles < DEGENERATE_ROUTE_MILES;
+}
+
+/** Radial search is only for a collapsed polyline, not a short remaining hop. */
+export function isCollapsedRecommendationRoute(routeLengthMiles: number) {
+  return routeLengthMiles < COLLAPSED_ROUTE_MILES;
+}
+
+/** A 15 mi buffer around a 3 mi last hop would pull in off-route stations. */
+export function remainingCorridorBufferMiles(remainingMiles: number, configuredBufferMiles: number) {
+  return Math.min(configuredBufferMiles, Math.max(remainingMiles, COLLAPSED_ROUTE_MILES));
 }

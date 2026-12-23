@@ -267,6 +267,16 @@ function StopTimelineItem({
             <span className="font-medium text-foreground/90">{appointment}</span>
           </p>
         ) : null}
+        {destination.timeIn ? (
+          <p className="mt-0.5 text-[11px] text-muted">
+            {panel.arrived} {formatAppDateTime(destination.timeIn)}
+          </p>
+        ) : null}
+        {destination.timeOut ? (
+          <p className="mt-0.5 text-[11px] text-muted">
+            {panel.departed} {formatAppDateTime(destination.timeOut)}
+          </p>
+        ) : null}
       </div>
     </li>
   );
@@ -292,6 +302,9 @@ export function TripStopTimeline({
   return (
     <div className={compact && !embedded ? undefined : !embedded ? "mt-2" : undefined}>
       <p className={cn("section-label", embedded ? "mb-2" : "mb-0")}>{text.tms.tripPanel.stops}</p>
+      {trip.load.pickupState ? (
+        <p className="mb-2 text-xs font-medium text-foreground">{text.tms.tripPanel.pickupState[trip.load.pickupState]}</p>
+      ) : null}
       <ol className={cn("list-none", embedded ? "space-y-3" : "mt-2 space-y-3")}>
         {stops.map((destination, index) => (
           <StopTimelineItem

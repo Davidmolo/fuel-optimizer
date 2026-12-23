@@ -8,7 +8,8 @@ import Spinner from "@/components/common/spinner";
 import CorridorStationsModal from "@/components/tms/corridor-stations-modal";
 import { formatPricePerGallon } from "@/lib/station-utils";
 import { cn } from "@/lib/utils";
-import type { FuelPlanStop, FuelRangeEstimate, Recommendation } from "@/types/recommendation";
+import { text } from "@/constants/text";
+import type { CorridorStation, FuelPlanStop, FuelRangeEstimate, Recommendation } from "@/types/recommendation";
 
 type TripRecommendationPanelProps = {
   recommendation: Recommendation | null;
@@ -62,16 +63,24 @@ function FuelRangeStrip({ fuelRange, isLowFuel }: { fuelRange: FuelRangeEstimate
   );
 }
 
+function stopPriceDate(stop: FuelPlanStop, stations: CorridorStation[]) {
+  return stop.priceEffectiveOn ?? stations.find((station) => station.relayLocationId === stop.relayLocationId)?.priceEffectiveOn;
+}
+
 function FuelPlanStopCard({
   label,
   stop,
   featured = false,
+  priceDate,
 }: {
   label: string;
   stop: FuelPlanStop;
   featured?: boolean;
+  priceDate?: string;
 }) {
   const place = formatLocation(stop);
+  const hopMiles = stop.milesFromPreviousStop ?? stop.distanceMiles;
+  const showHop = hopMiles !== stop.distanceAlongRouteMiles;
 
   if (!featured) {
     return (
@@ -81,7 +90,9 @@ function FuelPlanStopCard({
         <p className="mt-0.5 truncate text-xs text-muted">{place}</p>
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
           <span className="font-semibold text-success">{formatPricePerGallon(stop.effectivePricePerGallon)}</span>
-          <span>{stop.distanceAlongRouteMiles.toFixed(0)} mi ahead</span>
+          {priceDate ? <span>{text.map.priceDate(priceDate)}</span> : null}
+          <span>{text.map.milesFromTruck(stop.distanceAlongRouteMiles.toFixed(0))}</span>
+          {showHop ? <span>{text.map.milesAfterPrevious(hopMiles.toFixed(0))}</span> : null}
           {stop.suggestedGallons ? <span>~{stop.suggestedGallons} gal</span> : null}
         </div>
       </div>
@@ -97,12 +108,13 @@ function FuelPlanStopCard({
       <div className="px-3 py-2.5">
         <p className="text-sm font-semibold text-foreground">{stop.merchantDisplayName}</p>
         <p className="mt-0.5 truncate text-xs text-muted">{place}</p>
+        {priceDate ? <p className="mt-0.5 text-xs text-muted">{text.map.priceDate(priceDate)}</p> : null}
         <div className="mt-2.5 grid grid-cols-2 gap-2">
           <div className="rounded-lg bg-emerald-50 px-2.5 py-1.5">
             <p className="text-sm font-semibold tabular-nums text-foreground">
               {stop.distanceAlongRouteMiles.toFixed(0)} mi
             </p>
-            <p className="text-[10px] font-medium tracking-wide text-muted uppercase">Ahead</p>
+            <p className="text-[10px] font-medium tracking-wide text-muted uppercase">{text.map.fromTruck}</p>
           </div>
           <div className="rounded-lg bg-emerald-50 px-2.5 py-1.5">
             <p className="text-sm font-semibold tabular-nums text-foreground">
@@ -118,7 +130,7 @@ function FuelPlanStopCard({
 }
 
 function RecommendedStops({ recommendation }: { recommendation: Recommendation }) {
-  const { status, fuelPlan } = recommendation;
+  const { status, fuelPlan, corridorStations } = recommendation;
 
   if (!fuelPlan || status !== "ready") {
     return null;
@@ -134,9 +146,10 @@ function RecommendedStops({ recommendation }: { recommendation: Recommendation }
         {chainStops.map((stop, index) => (
           <FuelPlanStopCard
             key={`${stop!.relayLocationId}-${index}`}
-            label={`Fuel stop ${index + 1}`}
+            label={text.map.fuelStop(index + 1)}
             stop={stop!}
             featured={index === 0}
+            priceDate={stopPriceDate(stop!, corridorStations)}
           />
         ))}
         {fuelPlan.blockedReason ? (
@@ -147,7 +160,14 @@ function RecommendedStops({ recommendation }: { recommendation: Recommendation }
   }
 
   if (fuelPlan.now) {
-    return <FuelPlanStopCard label="Recommended stop" stop={fuelPlan.now} featured />;
+    return (
+      <FuelPlanStopCard
+        label={text.map.fuelStop(1)}
+        stop={fuelPlan.now}
+        featured
+        priceDate={stopPriceDate(fuelPlan.now, corridorStations)}
+      />
+    );
   }
 
   return null;
@@ -164,7 +184,8 @@ function plannedFuelLocationIds(fuelPlan?: Recommendation["fuelPlan"]) {
 
 function AlternateStops({ recommendation }: { recommendation: Recommendation }) {
   const { alternates, fuelPlan } = recommendation;
-  if (alternates.length === 0) {
+  const needsFuelStop = Boolean(fuelPlan?.now || fuelPlan?.stops?.length);
+  if (!needsFuelStop || alternates.length === 0) {
     return null;
   }
 
@@ -233,7 +254,10 @@ function FuelPlanExtras({
 }) {
   const { status, message, fuelRange, corridor, primary, corridorStations, fuelPlan } = recommendation;
   const plannedIds = plannedFuelLocationIds(fuelPlan);
-  const showPrimary = Boolean(primary && status === "ready" && !plannedIds.has(primary.relayLocationId));
+  const needsFuelStop = Boolean(fuelPlan?.now || fuelPlan?.stops?.length);
+  const showPrimary = Boolean(
+    needsFuelStop && primary && status === "ready" && !plannedIds.has(primary.relayLocationId),
+  );
   const copy = displayMessage(message);
   const hasRecommended = Boolean(
     ((fuelPlan?.stops?.length ?? 0) > 0 || fuelPlan?.now) && status === "ready",

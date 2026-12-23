@@ -8,10 +8,17 @@ import {
   buildPolylineBoundingBox,
 } from "../../../utils/geo";
 import { calculateFuelRangeEstimate } from "./fuel-range";
-import { buildRecommendationRoutePolyline, buildRoutePolyline } from "./route-corridor";
+import {
+  buildRecommendationRoutePolyline,
+  buildRoutePolyline,
+  isCollapsedRecommendationRoute,
+  isDegenerateRecommendationRoute,
+  remainingCorridorBufferMiles,
+} from "./route-corridor";
 import { rankFuelStops } from "./recommendation.engine";
 import type { MerchantContractRule } from "../../contract/services/contract-pricing.engine";
 import { resolveContractPricing } from "../../contract/services/contract-pricing.engine";
+import { withDerivedStopCompletion } from "../../tms/utils/stop-progress";
 
 describe("calculateFuelRangeEstimate", () => {
   it("computes usable range from fuel percent with reserve", () => {
@@ -94,6 +101,80 @@ describe("buildRoutePolyline", () => {
     assert.equal(withCompleted.length, 3);
     assert.equal(recommendationPolyline.length, 2);
     assert.notDeepEqual(recommendationPolyline, withCompleted);
+  });
+
+  it("routes truck to Valley after pickup timeOut even when OpenRoad completed is false", () => {
+    const destinations = withDerivedStopCompletion(
+      [
+        {
+          position: 1,
+          stopType: "pick_up",
+          completed: false,
+          timeOut: "2026-12-22T02:00:15.000Z",
+          lat: 39.9368428,
+          lng: -83.3126213,
+        },
+        {
+          position: 2,
+          stopType: "delivery",
+          completed: false,
+          lat: 41.3210319,
+          lng: -96.3301576,
+        },
+      ],
+      "en_route_to_consignee",
+    );
+
+    const polyline = buildRecommendationRoutePolyline({
+      truckPosition: { lat: 41.237223, lng: -96.085951 },
+      destinations,
+    });
+
+    assert.deepEqual(polyline, [
+      { lat: 41.237223, lng: -96.085951 },
+      { lat: 41.3210319, lng: -96.3301576 },
+    ]);
+  });
+
+  it("keeps the remaining hop when the truck is already near Valley", () => {
+    const destinations = withDerivedStopCompletion(
+      [
+        {
+          position: 1,
+          stopType: "pick_up",
+          completed: false,
+          timeOut: "2026-12-22T02:00:15.000Z",
+          lat: 39.9368428,
+          lng: -83.3126213,
+        },
+        {
+          position: 2,
+          stopType: "delivery",
+          completed: false,
+          lat: 41.3210319,
+          lng: -96.3301576,
+        },
+      ],
+      "en_route_to_consignee",
+    );
+
+    const polyline = buildRecommendationRoutePolyline({
+      truckPosition: { lat: 41.299788, lng: -96.328819 },
+      destinations,
+    });
+
+    assert.deepEqual(polyline, [
+      { lat: 41.299788, lng: -96.328819 },
+      { lat: 41.3210319, lng: -96.3301576 },
+    ]);
+  });
+
+  it("keeps corridor search on a short remaining hop", () => {
+    assert.equal(isDegenerateRecommendationRoute(2.8), true);
+    assert.equal(isCollapsedRecommendationRoute(2.8), false);
+    assert.equal(isCollapsedRecommendationRoute(0.4), true);
+    assert.equal(remainingCorridorBufferMiles(2.8, 15), 2.8);
+    assert.equal(remainingCorridorBufferMiles(80, 15), 15);
   });
 });
 

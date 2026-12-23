@@ -3,12 +3,14 @@ import {
   haversineDistanceMiles,
   isPointAheadOnPolyline,
   isPointInCorridor,
+  polylineLengthMiles,
   type GeoPoint,
 } from "../../../utils/geo";
 import type { ContractPricingResult } from "../../contract/services/contract-pricing.engine";
 import type { FuelStationDocument } from "../../station/models/fuel-station.model";
 import type { RecommendationConfigValues } from "../constants";
 import type { RankedStationCandidate } from "./recommendation.engine";
+import { remainingCorridorBufferMiles } from "./route-corridor";
 
 export type CorridorStationView = {
   relayAccount: FuelStationDocument["relayAccount"];
@@ -21,6 +23,7 @@ export type CorridorStationView = {
   latitude: number;
   longitude: number;
   effectivePricePerGallon: number;
+  priceEffectiveOn?: string;
   distanceAlongRouteMiles: number;
   withinCurrentFuelRange: boolean;
 };
@@ -38,6 +41,8 @@ export type FuelPlanStopView = {
   longitude?: number;
   distanceMiles: number;
   distanceAlongRouteMiles: number;
+  /** Miles from the previous fuel stop, or from the truck for the first stop. */
+  milesFromPreviousStop?: number;
   /** Absolute miles along the route polyline from the origin (when known). */
   absoluteAlongRouteMiles?: number;
   effectivePricePerGallon: number;
@@ -90,6 +95,11 @@ export function listCorridorStationCandidates(input: {
   usableRangeMiles: number;
 }): CorridorStationView[] {
   const truckAlongRouteMiles = distanceAlongPolylineMiles(input.truckPosition, input.routePolyline);
+  const remainingRouteMiles = Math.max(0, polylineLengthMiles(input.routePolyline) - truckAlongRouteMiles);
+  const corridorBufferMiles = remainingCorridorBufferMiles(
+    remainingRouteMiles,
+    input.config.corridorBufferMiles,
+  );
   const results: CorridorStationView[] = [];
 
   for (const station of input.stations) {
@@ -108,7 +118,7 @@ export function listCorridorStationCandidates(input: {
       lng: station.longitude,
     };
 
-    if (!isPointInCorridor(stationPoint, input.routePolyline, input.config.corridorBufferMiles)) {
+    if (!isPointInCorridor(stationPoint, input.routePolyline, corridorBufferMiles)) {
       continue;
     }
 
@@ -126,7 +136,7 @@ export function listCorridorStationCandidates(input: {
     const stationAlongRouteMiles = distanceAlongPolylineMiles(stationPoint, input.routePolyline);
     const distanceAlongRouteMiles = stationAlongRouteMiles - truckAlongRouteMiles;
 
-    if (distanceAlongRouteMiles <= 0) {
+    if (distanceAlongRouteMiles <= 0 || distanceAlongRouteMiles > remainingRouteMiles) {
       continue;
     }
 
@@ -141,6 +151,7 @@ export function listCorridorStationCandidates(input: {
       latitude: station.latitude,
       longitude: station.longitude,
       effectivePricePerGallon: pricing.effectivePricePerGallon,
+      priceEffectiveOn: station.priceEffectiveOn,
       distanceAlongRouteMiles: Math.round(distanceAlongRouteMiles * 10) / 10,
       withinCurrentFuelRange: distanceAlongRouteMiles <= input.usableRangeMiles,
     });
@@ -199,6 +210,7 @@ export function listRadialStationCandidates(input: {
       latitude: station.latitude,
       longitude: station.longitude,
       effectivePricePerGallon: pricing.effectivePricePerGallon,
+      priceEffectiveOn: station.priceEffectiveOn,
       distanceAlongRouteMiles: Math.round(distanceMiles * 10) / 10,
       withinCurrentFuelRange: distanceMiles <= input.usableRangeMiles,
     });

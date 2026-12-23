@@ -26,6 +26,7 @@ export type FuelStopChainCandidate = {
 export type FuelStopChainResult = {
   stops: FuelPlanStopView[];
   canReachDestination: boolean;
+  remainingMiles: number;
   blockedReason?: string;
   cheapestOnRoute?: FuelPlanStopView;
 };
@@ -72,6 +73,7 @@ function toPlanStop(
   kind: FuelPlanStopView["kind"],
   options: {
     distanceMiles: number;
+    milesFromTruck: number;
     suggestedGallons?: number;
     reason: string;
   },
@@ -88,7 +90,8 @@ function toPlanStop(
     latitude: candidate.latitude,
     longitude: candidate.longitude,
     distanceMiles: roundMiles(options.distanceMiles),
-    distanceAlongRouteMiles: roundMiles(options.distanceMiles),
+    distanceAlongRouteMiles: roundMiles(options.milesFromTruck),
+    milesFromPreviousStop: roundMiles(options.distanceMiles),
     absoluteAlongRouteMiles: roundMiles(candidate.absoluteAlongRouteMiles),
     effectivePricePerGallon: candidate.effectivePricePerGallon,
     suggestedGallons: options.suggestedGallons,
@@ -162,6 +165,7 @@ export function buildFuelStopChain(input: {
   const cheapestOnRoute = cheapestCandidate
     ? toPlanStop(cheapestCandidate, "strategic_fill", {
         distanceMiles: cheapestCandidate.absoluteAlongRouteMiles - input.currentAlongRouteMiles,
+        milesFromTruck: cheapestCandidate.absoluteAlongRouteMiles - input.currentAlongRouteMiles,
         reason: `Cheapest contracted stop on your route at $${cheapestCandidate.effectivePricePerGallon.toFixed(3)}/gal.`,
       })
     : undefined;
@@ -171,13 +175,15 @@ export function buildFuelStopChain(input: {
   let fuelPercent = input.fuelPercent;
   let usableRangeMiles = input.fuelRange.usableRangeMiles;
   const usedLocationIds = new Set<string>();
+  const remainingMiles = destinationAlong - input.currentAlongRouteMiles;
 
   while (stops.length < maxFuelStops) {
-    const remainingMiles = destinationAlong - currentAlong;
-    if (remainingMiles <= usableRangeMiles) {
+    const milesLeft = destinationAlong - currentAlong;
+    if (milesLeft <= usableRangeMiles) {
       return {
         stops,
         canReachDestination: true,
+        remainingMiles,
         cheapestOnRoute,
       };
     }
@@ -197,7 +203,8 @@ export function buildFuelStopChain(input: {
       return {
         stops,
         canReachDestination: false,
-        blockedReason: `No contracted fuel stop within the remaining ${roundMiles(usableRangeMiles)} mi usable range (${roundMiles(remainingMiles)} mi still to destination).`,
+        blockedReason: `No contracted fuel stop within the remaining ${roundMiles(usableRangeMiles)} mi usable range (${roundMiles(milesLeft)} mi still to destination).`,
+        remainingMiles,
         cheapestOnRoute,
       };
     }
@@ -220,9 +227,10 @@ export function buildFuelStopChain(input: {
     stops.push(
       toPlanStop(chosen, kind, {
         distanceMiles,
+        milesFromTruck: chosen.absoluteAlongRouteMiles - input.currentAlongRouteMiles,
         suggestedGallons: suggestedGallons > 0 ? suggestedGallons : undefined,
         reason: isFirstRequired
-          ? `Fuel stop ${stops.length + 1}: fill here to continue toward destination (${roundMiles(remainingMiles)} mi remaining).`
+          ? `Fuel stop ${stops.length + 1}: fill here to continue toward destination (${roundMiles(milesLeft)} mi remaining).`
           : `Fuel stop ${stops.length + 1}: fill to continue; $${chosen.effectivePricePerGallon.toFixed(3)}/gal.`,
       }),
     );
@@ -245,6 +253,7 @@ export function buildFuelStopChain(input: {
     return {
       stops,
       canReachDestination: true,
+      remainingMiles,
       cheapestOnRoute,
     };
   }
@@ -252,6 +261,7 @@ export function buildFuelStopChain(input: {
   return {
     stops,
     canReachDestination: false,
+    remainingMiles,
     blockedReason: `Fuel stop plan hit the maximum of ${maxFuelStops} stops with ${roundMiles(remainingAfterCap)} mi still remaining.`,
     cheapestOnRoute,
   };
@@ -279,14 +289,16 @@ export function buildFuelPlanFromChain(input: {
     };
   }
 
+  const remainingMiles = input.chain.remainingMiles;
+
   const primaryCheapest = cheapestOnRoute ?? stops[0]!;
   const canReachCheapestDirectly =
     Boolean(cheapestOnRoute) &&
     (stops.length === 0 ||
       (stops.length === 1 && stops[0]?.relayLocationId === cheapestOnRoute?.relayLocationId));
 
-  // Opportunistic UI: if no required stops but cheapest is on route, surface it as `now`.
-  if (stops.length === 0 && cheapestOnRoute) {
+  // Surface a cheapest fill only when it sits on the remaining leg.
+  if (stops.length === 0 && cheapestOnRoute && cheapestOnRoute.distanceAlongRouteMiles <= remainingMiles) {
     return {
       isLowFuel,
       canReachCheapestDirectly: true,
@@ -300,6 +312,17 @@ export function buildFuelPlanFromChain(input: {
           ? "Fuel is low. Fill enough here to finish comfortably, or fill fully if this is the cheapest option."
           : cheapestOnRoute.reason,
       },
+    };
+  }
+
+  if (stops.length === 0) {
+    return {
+      isLowFuel,
+      canReachCheapestDirectly: false,
+      canReachDestination,
+      blockedReason,
+      cheapestOnRoute: primaryCheapest,
+      stops: [],
     };
   }
 

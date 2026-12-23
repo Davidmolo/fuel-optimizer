@@ -7,6 +7,15 @@ import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import type { TelemetryFreshness } from "@/types/fleet";
 
+function gpsMotionLabel(gps?: { headingDegrees?: number; speedMilesPerHour?: number }) {
+  const speed = gps?.speedMilesPerHour ?? 0;
+  if (speed > 5 && Number.isFinite(gps?.headingDegrees)) {
+    return text.tms.tripPanel.moving(speed.toFixed(0), Number(gps?.headingDegrees).toFixed(0));
+  }
+
+  return text.tms.tripPanel.parked;
+}
+
 function readingMeta(recordedAt?: string) {
   if (!recordedAt) {
     return text.tms.tripPanel.notReported;
@@ -148,6 +157,7 @@ function TelemetryGlance({ vehicle }: { vehicle: NonNullable<TripTelemetrySummar
                   <FleetFreshnessBadge freshness={vehicle.gps.freshness} />
                 </div>
                 <p className="text-xs leading-snug text-foreground">{gpsLabel}</p>
+                <p className="text-[11px] text-muted">{gpsMotionLabel(vehicle.gps)}</p>
               </div>
             ) : (
               <p className="text-sm text-muted">{panel.notReported}</p>
@@ -209,6 +219,7 @@ export default function TripTelemetrySummary({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="min-w-0 flex-1 truncate text-sm text-foreground">{gpsLabel}</p>
             <FleetFreshnessBadge freshness={vehicle.gps.freshness} />
+            <p className="w-full text-[11px] text-muted">{gpsMotionLabel(vehicle.gps)}</p>
           </div>
         ) : (
           <p className="text-sm text-muted">{panel.notReported}</p>

@@ -4,6 +4,7 @@ import {
   isPointAheadOnPolyline,
   isPointInCorridor,
   minDistanceToPolylineMiles,
+  polylineLengthMiles,
   type GeoPoint,
 } from "../../../utils/geo";
 import type { ContractPricingResult } from "../../contract/services/contract-pricing.engine";
@@ -179,7 +180,11 @@ export function rankFuelStops(input: RecommendationEngineInput): RecommendationE
       distanceAlongRouteMiles = stationAlongRouteMiles - truckAlongRouteMiles;
       const corridorDistanceMiles = minDistanceToPolylineMiles(stationPoint, input.routePolyline);
 
-      if (distanceAlongRouteMiles <= 0) {
+      const remainingRouteMiles = Math.max(
+        0,
+        polylineLengthMiles(input.routePolyline) - truckAlongRouteMiles,
+      );
+      if (distanceAlongRouteMiles <= 0 || distanceAlongRouteMiles > remainingRouteMiles) {
         continue;
       }
 
