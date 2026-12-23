@@ -64,20 +64,6 @@ function visibleMapStations(corridor: CorridorStation[] | undefined, fuelPlan?: 
   );
 }
 
-function plannedFuelStops(fuelPlan?: FuelPlan) {
-  return fuelPlan?.stops?.length ? fuelPlan.stops : [fuelPlan?.now, fuelPlan?.then].filter(Boolean);
-}
-
-function connectorRoadCoords(connector: NonNullable<FuelPlan["now"]>["connector"]) {
-  const outbound = connector?.outboundPath ?? [];
-  const inbound = connector?.returnPath ?? [];
-  if (outbound.length < 2 || inbound.length < 2) {
-    return [];
-  }
-
-  return [...outbound, ...inbound].map((point) => [point.lat, point.lng] as [number, number]);
-}
-
 function formatRouteSummary(route: TripDrivingRoute) {
   return `${route.distanceMiles.toLocaleString()} mi · ${route.durationMinutes.toLocaleString()} min drive`;
 }
@@ -331,23 +317,6 @@ export default function TripRouteMap({
         dashArray: drivingRoute ? undefined : "8 6",
         lineCap: "round",
         lineJoin: "round",
-      }).addTo(routeLayers);
-    }
-
-    for (const stop of plannedFuelStops(fuelPlan)) {
-      const connector = stop?.connector;
-      if (!connector || (stop.corridorDistanceMiles ?? 0) < OFF_ROUTE_CONNECTOR_MIN_MILES) {
-        continue;
-      }
-      const roadCoords = connectorRoadCoords(connector);
-      if (roadCoords.length < 2) {
-        continue;
-      }
-      L.polyline(roadCoords, {
-        color: stop?.majorDetour ? "#b45309" : "#7c3aed",
-        weight: 3,
-        opacity: 0.9,
-        dashArray: "6 6",
       }).addTo(routeLayers);
     }
 
