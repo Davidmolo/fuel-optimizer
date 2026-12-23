@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   buildCorridorStationMarkerHtml,
+  buildCorridorStationTooltipHtml,
   buildStopMarkerHtml,
   buildTruckMarkerHtml,
   estimateCorridorLineWeight,
@@ -169,15 +170,21 @@ export default function TripRouteMap({
           icon: L.divIcon({
             className: "",
             html: buildCorridorStationMarkerHtml(station, kind, badge, selected),
-            iconSize: [104, 52],
-            iconAnchor: [52, 26],
+            iconSize: [88, 32],
+            iconAnchor: [44, 16],
           }),
           zIndexOffset:
             markerZIndex(kind) +
             (selected ? 200 : 0) +
             (highlightedIds.includes(station.relayLocationId) ? 150 : 0) +
             (primaryId && station.relayLocationId === primaryId && kind === "in-range" ? 80 : 0),
-        }).addTo(stationLayers);
+        })
+          .addTo(stationLayers)
+          .bindTooltip(buildCorridorStationTooltipHtml(station, kind, badge), {
+            direction: "top",
+            offset: [0, -12],
+            opacity: 0.95,
+          });
 
         marker.on("click", () => {
           const inspected = toInspectedMapStation(station, kind, badge);

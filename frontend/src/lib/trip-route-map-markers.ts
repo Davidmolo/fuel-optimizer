@@ -103,7 +103,7 @@ export function toInspectedMapStation(
 export function buildCorridorStationMarkerHtml(
   station: CorridorStation,
   kind: CorridorStationMarkerKind,
-  badge?: string,
+  _badge?: string,
   selected = false,
 ) {
   const style = MARKER_STYLES[kind];
@@ -111,14 +111,6 @@ export function buildCorridorStationMarkerHtml(
     station.effectivePricePerGallon === undefined
       ? ""
       : `$${station.effectivePricePerGallon.toFixed(3)}`;
-  const title = escapeHtml(station.merchantDisplayName);
-  const dateHtml =
-    style.showPrice && station.priceEffectiveOn
-      ? `<span style="display:block;margin-top:2px;font-size:9px;font-weight:600;color:#fef3c7;">${escapeHtml(station.priceEffectiveOn)}</span>`
-      : "";
-  const badgeHtml = badge
-    ? `<span style="display:block;margin-top:2px;font-size:9px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#fef3c7;">${escapeHtml(badge)}</span>`
-    : "";
   const ring = selected ? "0 0 0 3px #fff, 0 0 0 5px #3c50e0, 0 2px 8px rgba(15,23,42,0.28)" : "0 2px 8px rgba(15,23,42,0.28)";
 
   return `
@@ -137,22 +129,43 @@ export function buildCorridorStationMarkerHtml(
         <span style="font-size:12px;line-height:1;">⛽</span>
         ${style.showPrice && price ? `<span>${price}</span>` : ""}
       </div>
-      ${badgeHtml}
-      ${dateHtml}
-      <span style="
-        margin-top:3px;
-        max-width:96px;
-        overflow:hidden;
-        text-overflow:ellipsis;
-        white-space:nowrap;
-        padding:1px 6px;
-        border-radius:6px;
-        background:rgba(255,255,255,0.94);
-        border:1px solid #e2e8f0;
-        color:#0f172a;
-        font:500 10px/1.3 system-ui,-apple-system,sans-serif;
-        box-shadow:0 1px 4px rgba(15,23,42,0.12);
-      ">${title}</span>
+    </div>
+  `;
+}
+
+export function buildCorridorStationTooltipHtml(
+  station: CorridorStation,
+  kind: CorridorStationMarkerKind,
+  badge?: string,
+) {
+  const style = MARKER_STYLES[kind];
+  const location = escapeHtml([station.name, station.city, station.state].filter(Boolean).join(", "));
+  const badgeLine = badge
+    ? `<div style="margin-top:4px;font-weight:700;color:#7c3aed;">${escapeHtml(badge)}</div>`
+    : "";
+  const dateLine =
+    style.showPrice && station.priceEffectiveOn
+      ? `<div style="margin-top:4px;font-size:11px;font-weight:600;color:#92400e;">${escapeHtml(station.priceEffectiveOn)}</div>`
+      : "";
+  const priceLine =
+    station.effectivePricePerGallon === undefined
+      ? ""
+      : !style.showPrice
+        ? `<div style="margin-top:4px;font-weight:700;color:#15803d;">$${station.effectivePricePerGallon.toFixed(3)}/gal</div>`
+        : "";
+  const milesLine =
+    station.distanceAlongRouteMiles === undefined
+      ? ""
+      : `<div style="margin-top:4px;color:#475569;">${station.distanceAlongRouteMiles.toFixed(0)} mi ahead on route</div>`;
+
+  return `
+    <div style="min-width:140px;font:12px/1.4 system-ui,-apple-system,sans-serif;color:#0f172a;">
+      <strong>${escapeHtml(station.merchantDisplayName)}</strong>
+      ${location ? `<div style="color:#475569;">${location}</div>` : ""}
+      ${badgeLine}
+      ${dateLine}
+      ${priceLine}
+      ${milesLine}
     </div>
   `;
 }
