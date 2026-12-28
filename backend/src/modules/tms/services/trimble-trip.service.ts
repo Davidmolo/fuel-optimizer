@@ -256,6 +256,14 @@ async function refreshTripSnapshot(alkTripId: string) {
 }
 
 async function resolveFleetVehicleForLoad(load: TmsLoadDocument) {
+  if (load.openroadTruckId) {
+    const linked = await FleetVehicleModel.findOne({
+      openroadTruckId: load.openroadTruckId,
+      isActive: true,
+    }).lean();
+    if (linked) return linked;
+  }
+
   const unit = load.truckUnit?.trim();
   if (!unit) return null;
   return FleetVehicleModel.findOne({ unitNumber: unit, isActive: true }).lean();

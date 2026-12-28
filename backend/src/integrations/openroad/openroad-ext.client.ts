@@ -349,14 +349,22 @@ function buildDriverName(assignment: OpenRoadExtAssignment) {
   return name || undefined;
 }
 
-function buildAssignmentUnit(assignment: OpenRoadExtAssignment, equipment?: OpenRoadExtEquipmentSummary | null) {
-  const unit = equipment?.unit?.trim();
+function buildAssignmentUnit(equipment?: OpenRoadExtEquipmentSummary | null) {
+  return equipment?.unit?.trim() ?? "";
+}
 
-  if (unit) {
-    return unit;
+/** `/assignments` no longer includes the truck unit. The truck id is not a unit. */
+export function resolveAssignmentTruckUnit(
+  assignment: Pick<OpenRoadAssignment, "assignment_id" | "assignment_unit">,
+  unitByTruckId: ReadonlyMap<number, string>,
+) {
+  const fromTruck = unitByTruckId.get(assignment.assignment_id)?.trim();
+  if (fromTruck) {
+    return fromTruck;
   }
 
-  return String(assignment.assignment_id);
+  const mapped = assignment.assignment_unit.trim();
+  return mapped || undefined;
 }
 
 export function mapOpenRoadExtAssignment(assignment: OpenRoadExtAssignment): OpenRoadAssignment {
@@ -372,7 +380,7 @@ export function mapOpenRoadExtAssignment(assignment: OpenRoadExtAssignment): Ope
     driver_team_manager: undefined,
     assignment_id: assignment.assignment_id,
     assignment_type: assignment.assignment_type,
-    assignment_unit: buildAssignmentUnit(assignment, assignment.assignment),
+    assignment_unit: buildAssignmentUnit(assignment.assignment),
     start_date: assignment.start_date ?? undefined,
     end_date: assignment.end_date ?? null,
   };

@@ -80,7 +80,13 @@ export async function detectFuelingForActiveLoads() {
       continue;
     }
 
-    const vehicle = await FleetVehicleModel.findOne({ unitNumber: truckUnit, isActive: true }).lean();
+    const vehicle = await FleetVehicleModel.findOne({
+      isActive: true,
+      $or: [
+        ...(load.openroadTruckId ? [{ openroadTruckId: load.openroadTruckId }] : []),
+        { unitNumber: truckUnit },
+      ],
+    }).lean();
     if (!vehicle) {
       continue;
     }

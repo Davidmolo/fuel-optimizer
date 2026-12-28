@@ -8,6 +8,7 @@ import {
   listOpenRoadExtTrucks,
   listOpenRoadExtUsers,
   listOpenRoadDrivers,
+  resolveAssignmentTruckUnit,
 } from "../../../integrations/openroad";
 import {
   getSamsaraDriverVehicleAssignments,
@@ -143,7 +144,13 @@ export async function syncTmsDrivers() {
 }
 
 export async function syncTmsAssignments() {
-  const assignments = await listOpenRoadExtAssignments({ assignmentType: "Truck" });
+  const [assignments, trucks] = await Promise.all([
+    listOpenRoadExtAssignments({ assignmentType: "Truck" }),
+    listOpenRoadExtTrucks(),
+  ]);
+  const unitByTruckId = new Map(
+    trucks.flatMap((truck) => (truck.unit.trim() ? [[truck.id, truck.unit.trim()] as const] : [])),
+  );
   const syncedAt = new Date();
   const currentAssignmentIds = assignments.map((assignment) => assignment.id);
 
@@ -153,37 +160,42 @@ export async function syncTmsAssignments() {
   const rosterDrivers = await TmsDriverModel.find({ openroadDriverId: { $in: driverIds } }).lean();
   const rosterDriverById = new Map(rosterDrivers.map((driver) => [driver.openroadDriverId, driver]));
 
-  if (assignments.length > 0) {
-    await TmsAssignmentModel.bulkWrite(
-      assignments.map((assignment) => {
-        const rosterDriver = rosterDriverById.get(assignment.driver_id);
+  const writes = assignments.flatMap((assignment) => {
+    const truckUnit = resolveAssignmentTruckUnit(assignment, unitByTruckId);
+    if (!truckUnit) {
+      return [];
+    }
 
-        return {
-          updateOne: {
-            filter: { openroadAssignmentId: assignment.id },
-            update: {
-              $set: {
-                openroadAssignmentId: assignment.id,
-                openroadDriverId: assignment.driver_id,
-                driverName: assignment.driver_name,
-                driverNr: assignment.driver_nr,
-                driverPhone: assignment.driver_phone ?? rosterDriver?.phone,
-                driverTeam: assignment.driver_team ?? rosterDriver?.team,
-                openroadTruckId: assignment.assignment_id,
-                truckUnit: assignment.assignment_unit,
-                assignmentType: assignment.assignment_type,
-                startDate: assignment.start_date ? new Date(assignment.start_date) : undefined,
-                endDate: assignment.end_date ? new Date(assignment.end_date) : null,
-                isCurrent: !assignment.end_date,
-                syncedAt,
-              },
+    const rosterDriver = rosterDriverById.get(assignment.driver_id);
+    return [
+      {
+        updateOne: {
+          filter: { openroadAssignmentId: assignment.id },
+          update: {
+            $set: {
+              openroadAssignmentId: assignment.id,
+              openroadDriverId: assignment.driver_id,
+              driverName: assignment.driver_name,
+              driverNr: assignment.driver_nr,
+              driverPhone: assignment.driver_phone ?? rosterDriver?.phone,
+              driverTeam: assignment.driver_team ?? rosterDriver?.team,
+              openroadTruckId: assignment.assignment_id,
+              truckUnit,
+              assignmentType: assignment.assignment_type,
+              startDate: assignment.start_date ? new Date(assignment.start_date) : undefined,
+              endDate: assignment.end_date ? new Date(assignment.end_date) : null,
+              isCurrent: !assignment.end_date,
+              syncedAt,
             },
-            upsert: true,
           },
-        };
-      }),
-      { ordered: false },
-    );
+          upsert: true,
+        },
+      },
+    ];
+  });
+
+  if (writes.length > 0) {
+    await TmsAssignmentModel.bulkWrite(writes, { ordered: false });
   }
 
   await TmsAssignmentModel.updateMany(

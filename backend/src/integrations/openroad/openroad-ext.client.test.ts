@@ -6,6 +6,7 @@ import {
   fetchAllOpenRoadExtPages,
   isRetryableOpenRoadExtStatus,
   mapOpenRoadExtAssignment,
+  resolveAssignmentTruckUnit,
   mapOpenRoadExtLoad,
   mapOpenRoadExtTruck,
   openRoadExtErrorFromResponse,
@@ -180,7 +181,7 @@ describe("mapOpenRoadExtAssignment", () => {
     assert.equal(mapped.driver_team, undefined);
   });
 
-  it("falls back to the assignment id as unit when the summary has none", () => {
+  it("leaves the unit blank when the assignment summary has none", () => {
     const mapped = mapOpenRoadExtAssignment({
       id: 1,
       driver_id: 2,
@@ -191,8 +192,28 @@ describe("mapOpenRoadExtAssignment", () => {
       assignment: { id: 14718, unit: null },
     });
 
-    assert.equal(mapped.assignment_unit, "14718");
+    assert.equal(mapped.assignment_unit, "");
     assert.equal(mapped.driver_name, undefined);
+  });
+
+  it("uses the truck registry unit and never the truck id", () => {
+    const mapped = mapOpenRoadExtAssignment({
+      id: 563956,
+      driver_id: 39457,
+      assignment_id: 14741,
+      assignment_type: "Truck",
+      end_date: null,
+      driver: null,
+      assignment: null,
+    });
+    const units = new Map([[14741, "262"]]);
+
+    assert.equal(resolveAssignmentTruckUnit(mapped, units), "262");
+    assert.equal(resolveAssignmentTruckUnit(mapped, new Map()), undefined);
+    assert.equal(
+      resolveAssignmentTruckUnit({ assignment_id: 14718, assignment_unit: "254" }, new Map()),
+      "254",
+    );
   });
 });
 
