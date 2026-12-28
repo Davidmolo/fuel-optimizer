@@ -85,11 +85,12 @@ async function applyCopilotAssetExport(rows: CopilotAssetExportRow[]): Promise<S
 
   for (const match of candidates) {
     const unitNumber = match.unitNumber!;
+    const assetId = match.assetId.trim();
     const vehicle = vehicleByUnit.get(unitNumber);
 
     if (!vehicle) {
       unmatched.push({
-        assetId: match.assetId,
+        assetId,
         externalName: match.externalName,
         unitNumber,
         skipReason: "fleet_vehicle_not_found",
@@ -97,8 +98,9 @@ async function applyCopilotAssetExport(rows: CopilotAssetExportRow[]): Promise<S
       continue;
     }
 
+    // Unique index on trimbleAssetId — clear every other fleet row (unitNumber is not unique).
     await FleetVehicleModel.updateMany(
-      { trimbleAssetId: match.assetId, unitNumber: { $ne: unitNumber } },
+      { trimbleAssetId: assetId, _id: { $ne: vehicle._id } },
       { $unset: { trimbleAssetId: 1 } },
     );
 
@@ -106,7 +108,7 @@ async function applyCopilotAssetExport(rows: CopilotAssetExportRow[]): Promise<S
       { _id: vehicle._id },
       {
         $set: {
-          trimbleAssetId: match.assetId,
+          trimbleAssetId: assetId,
           tripManagementEnabled: match.tripManagementEnabled,
           copilotStatus: match.status,
           dispatcherName: match.dispatcherName,
@@ -116,7 +118,7 @@ async function applyCopilotAssetExport(rows: CopilotAssetExportRow[]): Promise<S
 
     updatedCount += 1;
     matched.push({
-      assetId: match.assetId,
+      assetId,
       unitNumber,
       dispatcherName: match.dispatcherName,
     });
