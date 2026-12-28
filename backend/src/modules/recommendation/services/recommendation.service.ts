@@ -431,6 +431,7 @@ export async function getRecommendationForTruck(identifier: string, options: Get
           fuelPercent,
           config: recommendationConfig,
           chain: fuelChain,
+          usableRangeMiles: fuelRange.usableRangeMiles,
         })
       : undefined;
   const fuelPlanWithDetours = fuelPlanRaw

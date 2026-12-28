@@ -34,9 +34,13 @@ function candidate(
 const baseFuelRange = {
   mpg: 6.5,
   usableGallons: 50,
-  usableRangeMiles: 325, // 50 * 6.5
+  usableRangeMiles: 325,
   tankCapacityGallons: 150,
 };
+
+function planFrom(chain: ReturnType<typeof buildFuelStopChain>, fuelPercent: number, usableRangeMiles: number) {
+  return buildFuelPlanFromChain({ fuelPercent, config, chain, usableRangeMiles });
+}
 
 describe("buildFuelStopChain", () => {
   it("returns no stops when remaining distance is within usable range", () => {
@@ -54,7 +58,7 @@ describe("buildFuelStopChain", () => {
     assert.equal(result.cheapestOnRoute?.relayLocationId, "cheap");
   });
 
-  it("plans one stop when destination is just beyond current range", () => {
+  it("plans one cheapest in-range stop when destination is just beyond current range", () => {
     const result = buildFuelStopChain({
       currentAlongRouteMiles: 0,
       destinationAlongRouteMiles: 400,
@@ -66,29 +70,23 @@ describe("buildFuelStopChain", () => {
 
     assert.equal(result.canReachDestination, true);
     assert.equal(result.stops.length, 1);
-    // Late-window preference (last 35% of 325 mi ≈ from 211) prefers mid over near.
-    assert.equal(result.stops[0]?.relayLocationId, "mid");
+    assert.equal(result.stops[0]?.relayLocationId, "near");
   });
 
-  it("plans multiple stops for a long corridor", () => {
-    // After fill to 75%: usable = 150*0.75 - 150*0.15 = 112.5 - 22.5 = 90 gal → 585 mi
+  it("plans a cost-minimizing later sequence for a long corridor", () => {
     const result = buildFuelStopChain({
       currentAlongRouteMiles: 0,
       destinationAlongRouteMiles: 1200,
       fuelPercent: 40,
       fuelRange: baseFuelRange,
       config,
-      candidates: [
-        candidate("a", 250, 3.4),
-        candidate("b", 700, 3.1),
-        candidate("c", 1050, 3.2),
-      ],
+      candidates: [candidate("a", 250, 3.4), candidate("b", 700, 3.1), candidate("c", 1050, 3.2)],
     });
 
     assert.equal(result.canReachDestination, true);
-    assert.ok(result.stops.length >= 2);
     assert.equal(result.stops[0]?.relayLocationId, "a");
     assert.ok(result.stops.some((stop) => stop.relayLocationId === "b"));
+    assert.ok((result.stops[1]?.milesFromPreviousStop ?? 0) <= 828.75);
   });
 
   it("reports unreachable gap when no station is in range", () => {
@@ -107,7 +105,7 @@ describe("buildFuelStopChain", () => {
   });
 
   it("respects maxFuelStops cap", () => {
-    const candidates = Array.from({ length: 12 }, (_, index) =>
+    const candidates = Array.from({ length: 24 }, (_, index) =>
       candidate(`s${index}`, 200 + index * 200, 3.0 + index * 0.01),
     );
 
@@ -127,7 +125,7 @@ describe("buildFuelStopChain", () => {
     }
   });
 
-  it("prefers cheapest station inside the late reach window", () => {
+  it("picks the cheapest station inside starting range, even if it is closer", () => {
     const result = buildFuelStopChain({
       currentAlongRouteMiles: 0,
       destinationAlongRouteMiles: 500,
@@ -141,7 +139,138 @@ describe("buildFuelStopChain", () => {
       ],
     });
 
-    assert.equal(result.stops[0]?.relayLocationId, "late-cheap");
+    assert.equal(result.stops[0]?.relayLocationId, "early-cheap");
+  });
+
+  it("ignores a far cheapest station when cheaper reachable alternatives exist", () => {
+    const result = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 400,
+      fuelPercent: 20,
+      fuelRange: { ...baseFuelRange, usableRangeMiles: 50, usableGallons: 7.7 },
+      config,
+      candidates: [
+        candidate("near-pricey", 20, 4.8),
+        candidate("mid", 30, 4.5),
+        candidate("far-in-range", 45, 4.0),
+        candidate("route-cheapest", 220, 3.0),
+      ],
+    });
+
+    assert.equal(result.stops[0]?.relayLocationId, "far-in-range");
+    assert.equal(result.cheapestOnRoute?.relayLocationId, "route-cheapest");
+    assert.notEqual(result.stops[0]?.relayLocationId, "route-cheapest");
+  });
+
+  it("chooses the cheapest station just inside starting range", () => {
+    const result = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 400,
+      fuelPercent: 20,
+      fuelRange: { ...baseFuelRange, usableRangeMiles: 50, usableGallons: 7.7 },
+      config,
+      candidates: [candidate("inside", 49, 3.1), candidate("outside", 51, 2.9)],
+    });
+
+    assert.equal(result.stops[0]?.relayLocationId, "inside");
+  });
+
+  it("allows a station exactly at the starting-range boundary", () => {
+    const result = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 400,
+      fuelPercent: 20,
+      fuelRange: { ...baseFuelRange, usableRangeMiles: 48.8, usableGallons: 7.5 },
+      config,
+      candidates: [candidate("boundary", 48.8, 3.2), candidate("beyond", 56, 3.0)],
+    });
+
+    assert.equal(result.stops[0]?.relayLocationId, "boundary");
+  });
+
+  it("builds a 3-4 stop one-shot sequence with rising then falling prices", () => {
+    const result = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 1600,
+      fuelPercent: 25,
+      fuelRange: { ...baseFuelRange, usableRangeMiles: 80, usableGallons: 12.3 },
+      config,
+      candidates: [
+        candidate("s1", 60, 4.4),
+        candidate("s2", 400, 4.1),
+        candidate("s3", 780, 3.6),
+        candidate("s4", 1120, 3.2),
+        candidate("s5", 1450, 3.8),
+        candidate("expensive-skip", 900, 4.9),
+      ],
+    });
+
+    assert.equal(result.canReachDestination, true);
+    assert.ok(result.stops.length >= 3 && result.stops.length <= 4);
+    assert.equal(result.stops[0]?.relayLocationId, "s1");
+    assert.ok((result.stops[0]?.distanceAlongRouteMiles ?? 0) <= 80);
+    assert.ok(!result.stops.some((stop) => stop.relayLocationId === "expensive-skip"));
+    for (let index = 1; index < result.stops.length; index += 1) {
+      assert.ok((result.stops[index]?.milesFromPreviousStop ?? 0) > 0);
+    }
+  });
+
+  it("fills Fuel 1 with enough gallons for the next hop plus reserve, not a full tank", () => {
+    const result = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 400,
+      fuelPercent: 40,
+      fuelRange: baseFuelRange,
+      config,
+      candidates: [candidate("near", 50, 3.0)],
+    });
+
+    const gallons = result.stops[0]?.suggestedGallons ?? 0;
+    const arrivalGallons = 150 * 0.4 - 50 / 6.5;
+    const needed = 150 * 0.15 + 350 / 6.5 - arrivalGallons;
+    assert.ok(gallons + 0.2 >= needed);
+    assert.ok(gallons < 150 - arrivalGallons);
+  });
+
+  it("skips a reachable first stop that needs no fuel and fills at the next needed station", () => {
+    const result = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 1232.7,
+      fuelPercent: 96,
+      fuelRange: { mpg: 6.5, usableGallons: 121.5, usableRangeMiles: 789.8, tankCapacityGallons: 150 },
+      config,
+      candidates: [
+        candidate("aurora", 400, 3.521),
+        candidate("newton", 690.7, 3.538),
+        candidate("davenport", 812.1, 3.593),
+      ],
+    });
+
+    assert.equal(result.canReachDestination, true);
+    assert.equal(result.stops[0]?.relayLocationId, "newton");
+    assert.ok((result.stops[0]?.suggestedGallons ?? 0) > 0);
+    assert.ok(!result.stops.some((stop) => stop.relayLocationId === "aurora"));
+  });
+
+  it("does not recommend Jeffersonville when it is outside the 48.8 mi starting range", () => {
+    const result = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 711.9,
+      fuelPercent: 20,
+      fuelRange: { mpg: 6.5, usableGallons: 7.5, usableRangeMiles: 48.8, tankCapacityGallons: 150 },
+      config,
+      candidates: [
+        candidate("loves:670", 56, 3.568),
+        candidate("loves:352", 705.9, 3.192),
+      ],
+    });
+    const plan = planFrom(result, 20, 48.8);
+
+    assert.equal(result.canReachDestination, false);
+    assert.equal(result.stops.length, 0);
+    assert.match(result.blockedReason ?? "", /No contracted fuel stop within the remaining 48.8 mi/);
+    assert.equal(plan.now, undefined);
+    assert.equal(plan.canReachCheapestDirectly, false);
   });
 });
 
@@ -153,14 +282,10 @@ describe("buildFuelPlanFromChain", () => {
       fuelPercent: 20,
       fuelRange: baseFuelRange,
       config,
-      candidates: [
-        candidate("a", 250, 3.4),
-        candidate("b", 700, 3.1),
-        candidate("c", 1050, 3.2),
-      ],
+      candidates: [candidate("a", 250, 3.4), candidate("b", 700, 3.1), candidate("c", 1050, 3.2)],
     });
 
-    const plan = buildFuelPlanFromChain({ fuelPercent: 20, config, chain });
+    const plan = planFrom(chain, 20, baseFuelRange.usableRangeMiles);
     assert.ok((plan.stops?.length ?? 0) >= 2);
     assert.equal(plan.now?.relayLocationId, plan.stops?.[0]?.relayLocationId);
     assert.equal(plan.then?.relayLocationId, plan.stops?.[1]?.relayLocationId);
@@ -169,7 +294,7 @@ describe("buildFuelPlanFromChain", () => {
     assert.equal(plan.stops?.[1]?.milesFromPreviousStop, plan.stops?.[1]?.distanceMiles);
   });
 
-  it("surfaces opportunistic cheapest when no required stops", () => {
+  it("does not surface an opportunistic cheapest fill when destination is reachable", () => {
     const chain = buildFuelStopChain({
       currentAlongRouteMiles: 0,
       destinationAlongRouteMiles: 100,
@@ -179,10 +304,10 @@ describe("buildFuelPlanFromChain", () => {
       candidates: [candidate("cheap", 60, 3.1)],
     });
 
-    const plan = buildFuelPlanFromChain({ fuelPercent: 20, config, chain });
+    const plan = planFrom(chain, 20, baseFuelRange.usableRangeMiles);
     assert.deepEqual(plan.stops, []);
     assert.equal(plan.canReachCheapestDirectly, true);
-    assert.equal(plan.now?.relayLocationId, "cheap");
+    assert.equal(plan.now, undefined);
   });
 
   it("does not suggest a cheapest fill past the remaining destination", () => {
@@ -195,9 +320,26 @@ describe("buildFuelPlanFromChain", () => {
       candidates: [candidate("cheap", 93, 3.1)],
     });
 
-    const plan = buildFuelPlanFromChain({ fuelPercent: 29, config, chain });
+    const plan = planFrom(chain, 29, 137);
     assert.equal(plan.canReachDestination, true);
     assert.deepEqual(plan.stops, []);
     assert.equal(plan.now, undefined);
+    assert.equal(plan.canReachCheapestDirectly, false);
+  });
+
+  it("never marks an out-of-range cheapest station as directly reachable", () => {
+    const chain = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 800,
+      fuelPercent: 20,
+      fuelRange: { ...baseFuelRange, usableRangeMiles: 48.8, usableGallons: 7.5 },
+      config,
+      candidates: [candidate("too-far", 500, 3.0)],
+    });
+
+    const plan = planFrom(chain, 20, 48.8);
+    assert.equal(plan.now, undefined);
+    assert.equal(plan.canReachCheapestDirectly, false);
+    assert.match(plan.blockedReason ?? "", /No contracted fuel stop/);
   });
 });

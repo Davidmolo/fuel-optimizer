@@ -127,6 +127,7 @@ async function recommendStations(origin: LabPoint, polyline: GeoPoint[]) {
     fuelPercent: LAB_ASSUMED_FUEL_PERCENT,
     config,
     chain,
+    usableRangeMiles: fuelRange.usableRangeMiles,
   });
 
   const assumed = `Fuel plan assumed ${LAB_ASSUMED_FUEL_PERCENT}% of a ${config.defaultTankCapacityGallons} gal tank.`;
