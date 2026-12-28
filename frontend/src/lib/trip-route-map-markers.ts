@@ -1,3 +1,5 @@
+import { text } from "@/constants/text";
+import type { TripRouteMapPoint } from "@/lib/trip-route-points";
 import type { CorridorStation, FuelPlan } from "@/types/recommendation";
 
 export type CorridorStationMarkerKind =
@@ -24,6 +26,66 @@ function escapeHtml(value: string) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+type MapHoverMetric = { value: string; label: string; tone?: "default" | "price" };
+
+function cleanTooltipLabel(value?: string) {
+  const trimmed = value?.trim();
+  if (!trimmed || trimmed === "-" || trimmed === "—") {
+    return "";
+  }
+  return trimmed;
+}
+
+export function shortenTruckLocation(formattedLocation: string) {
+  const parts = formattedLocation
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const placeParts = parts.filter((part) => !/^\d{5}(-\d{4})?$/.test(part));
+  if (placeParts.length >= 2) {
+    return `${placeParts[placeParts.length - 2]}, ${placeParts[placeParts.length - 1]}`;
+  }
+  if (formattedLocation.length > 34) {
+    return `${formattedLocation.slice(0, 32)}…`;
+  }
+  return formattedLocation;
+}
+
+function buildMapHoverTooltipHtml(options: {
+  title: string;
+  tag?: string;
+  subtitle?: string;
+  metrics?: MapHoverMetric[];
+  footnote?: string;
+}) {
+  const tag = options.tag ? `<span class="map-tip-tag">${escapeHtml(options.tag)}</span>` : "";
+  const subtitleBlock = options.subtitle
+    ? `<div class="map-tip-sub">${escapeHtml(options.subtitle)}</div>`
+    : "";
+  const metrics =
+    options.metrics && options.metrics.length > 0
+      ? `<div class="map-tip-meta">${options.metrics
+          .map((metric) => {
+            const tone = metric.tone === "price" ? "map-tip-meta-price" : "";
+            return `<span class="map-tip-meta-item ${tone}">${escapeHtml(metric.value)} <span class="map-tip-meta-label">${escapeHtml(metric.label)}</span></span>`;
+          })
+          .join('<span class="map-tip-meta-sep"> · </span>')}</div>`
+      : "";
+  const footnote = options.footnote
+    ? `<div class="map-tip-foot">${escapeHtml(options.footnote)}</div>`
+    : "";
+
+  return `<div class="map-tip">
+    <div class="map-tip-head">
+      <span class="map-tip-title">${escapeHtml(options.title)}</span>
+      ${tag}
+    </div>
+    ${subtitleBlock}
+    ${metrics}
+    ${footnote}
+  </div>`;
 }
 
 export function resolveCorridorStationMarkerKind(
@@ -138,36 +200,74 @@ export function buildCorridorStationTooltipHtml(
   kind: CorridorStationMarkerKind,
   badge?: string,
 ) {
-  const style = MARKER_STYLES[kind];
-  const location = escapeHtml([station.name, station.city, station.state].filter(Boolean).join(", "));
-  const badgeLine = badge
-    ? `<div style="margin-top:4px;font-weight:700;color:#7c3aed;">${escapeHtml(badge)}</div>`
-    : "";
-  const dateLine =
-    style.showPrice && station.priceEffectiveOn
-      ? `<div style="margin-top:4px;font-size:11px;font-weight:600;color:#92400e;">${escapeHtml(station.priceEffectiveOn)}</div>`
-      : "";
-  const priceLine =
-    station.effectivePricePerGallon === undefined
-      ? ""
-      : !style.showPrice
-        ? `<div style="margin-top:4px;font-weight:700;color:#15803d;">$${station.effectivePricePerGallon.toFixed(3)}/gal</div>`
-        : "";
-  const milesLine =
-    station.distanceAlongRouteMiles === undefined
-      ? ""
-      : `<div style="margin-top:4px;color:#475569;">${station.distanceAlongRouteMiles.toFixed(0)} mi ahead on route</div>`;
+  const location = [station.name, station.city, station.state].filter(Boolean).join(" · ");
+  const metrics: MapHoverMetric[] = [];
 
-  return `
-    <div style="min-width:140px;font:12px/1.4 system-ui,-apple-system,sans-serif;color:#0f172a;">
-      <strong>${escapeHtml(station.merchantDisplayName)}</strong>
-      ${location ? `<div style="color:#475569;">${location}</div>` : ""}
-      ${badgeLine}
-      ${dateLine}
-      ${priceLine}
-      ${milesLine}
-    </div>
-  `;
+  if (station.distanceAlongRouteMiles !== undefined) {
+    metrics.push({
+      value: `${station.distanceAlongRouteMiles.toFixed(0)} mi`,
+      label: text.map.fromTruckShort,
+    });
+  }
+
+  if (station.effectivePricePerGallon !== undefined) {
+    metrics.push({
+      value: `$${station.effectivePricePerGallon.toFixed(3)}/gal`,
+      label: text.map.pricePerGallon,
+      tone: "price",
+    });
+  }
+
+  const tag =
+    badge ??
+    (kind === "cheapest" ? text.map.cheapest : kind === "in-range" ? text.map.corridor : undefined);
+
+  return buildMapHoverTooltipHtml({
+    title: station.merchantDisplayName,
+    tag,
+    subtitle: location || undefined,
+    metrics,
+  });
+}
+
+export function buildStopTooltipHtml(
+  point: Pick<
+    TripRouteMapPoint,
+    "stopType" | "position" | "companyName" | "city" | "stateCode" | "completed"
+  >,
+  milesFromTruck?: number,
+) {
+  const isPickup = point.stopType?.toLowerCase().includes("pick") ?? false;
+  const kind = isPickup ? text.map.pickup : text.map.delivery;
+  const markerId = point.position ? `${isPickup ? "P" : "D"}${point.position}` : "";
+  const location = [point.city, point.stateCode].filter(Boolean).join(", ");
+  const company = cleanTooltipLabel(point.companyName);
+  const title = company || location || kind;
+  const subtitle =
+    company && location ? `${kind} · ${location}` : !company && location ? kind : undefined;
+  const metrics: MapHoverMetric[] = [];
+
+  if (!point.completed && milesFromTruck !== undefined) {
+    metrics.push({
+      value: `${milesFromTruck.toFixed(0)} mi`,
+      label: text.map.fromTruckShort,
+    });
+  }
+
+  return buildMapHoverTooltipHtml({
+    title,
+    tag: markerId || undefined,
+    subtitle,
+    metrics,
+    footnote: point.completed ? text.map.stopCompleted : undefined,
+  });
+}
+
+export function buildTruckTooltipHtml(formattedLocation: string) {
+  return buildMapHoverTooltipHtml({
+    title: text.map.yourTruck,
+    subtitle: shortenTruckLocation(formattedLocation),
+  });
 }
 
 export function buildCorridorStationPopupHtml(

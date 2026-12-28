@@ -5,12 +5,15 @@ import {
   buildCorridorStationMarkerHtml,
   buildCorridorStationTooltipHtml,
   buildStopMarkerHtml,
+  buildStopTooltipHtml,
   buildTruckMarkerHtml,
+  buildTruckTooltipHtml,
   estimateCorridorLineWeight,
   resolveCorridorStationMarkerKind,
   toInspectedMapStation,
   type InspectedMapStation,
 } from "@/lib/trip-route-map-markers";
+import { milesAheadOnRouteFrom } from "@/lib/route-polyline-distance";
 import { buildTripRouteMapData, remainingRoutePlace, truckMarkerHeading } from "@/lib/trip-route-points";
 import { useTripDrivingRoute } from "@/hooks/use-trip-driving-route";
 import TripRouteMapLegend from "@/components/tms/trip-route-map-legend";
@@ -183,7 +186,8 @@ export default function TripRouteMap({
           .bindTooltip(buildCorridorStationTooltipHtml(station, kind, badge), {
             direction: "top",
             offset: [0, -12],
-            opacity: 0.95,
+            opacity: 0.96,
+            className: "map-marker-tooltip",
           });
 
         marker.on("click", () => {
@@ -305,6 +309,7 @@ export default function TripRouteMap({
 
     const routeLine = drivingRoute?.polyline ?? mapData.routeLine;
     const routeCoords = routeLine.map((point) => [point.lat, point.lng] as [number, number]);
+    const truckPoint = mapData.points.find((point) => point.kind === "truck");
 
     if (useCorridorStations && routeCoords.length >= 2) {
       L.polyline(routeCoords, {
@@ -347,12 +352,21 @@ export default function TripRouteMap({
           zIndexOffset: 1500,
         })
           .addTo(routeLayers)
-          .bindTooltip(point.label, { direction: "top", offset: [0, -18], opacity: 0.92 });
+          .bindTooltip(buildTruckTooltipHtml(point.label), {
+            direction: "top",
+            offset: [0, -18],
+            opacity: 0.96,
+            className: "map-marker-tooltip",
+          });
         continue;
       }
 
       const stopPrefix = point.stopType?.includes("pick") ? "P" : point.stopType?.includes("del") ? "D" : "";
       const stopNumber = point.position ? `${stopPrefix}${point.position}` : "•";
+      const milesFromTruck =
+        truckPoint && drivingRoute?.polyline
+          ? milesAheadOnRouteFrom(truckPoint, point, drivingRoute.polyline)
+          : undefined;
       L.marker([point.lat, point.lng], {
         icon: L.divIcon({
           className: "",
@@ -363,7 +377,12 @@ export default function TripRouteMap({
         zIndexOffset: 800,
       })
         .addTo(routeLayers)
-        .bindTooltip(point.label, { direction: "top", offset: [0, -14], opacity: 0.92 });
+        .bindTooltip(buildStopTooltipHtml(point, milesFromTruck), {
+          direction: "top",
+          offset: [0, -14],
+          opacity: 0.96,
+          className: "map-marker-tooltip",
+        });
     }
 
     const currentTripPoints = mapData.points.filter((point) => point.kind === "truck" || !point.completed);

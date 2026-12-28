@@ -8,6 +8,9 @@ export type TripRouteMapPoint = {
   completed?: boolean;
   position?: number;
   stopType?: string;
+  companyName?: string;
+  city?: string;
+  stateCode?: string;
 };
 
 export type TripRouteMapData = {
@@ -56,6 +59,9 @@ export function buildTripRouteMapData(
       completed: destination.completed,
       position: destination.position,
       stopType: destination.stopType,
+      companyName: destination.companyName,
+      city: destination.city,
+      stateCode: destination.stateCode,
     }));
 
   const points = [...stopPoints];
