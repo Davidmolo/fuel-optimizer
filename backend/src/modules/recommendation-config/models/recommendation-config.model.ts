@@ -1,5 +1,5 @@
 import { model, Schema } from "mongoose";
-import type { RecommendationConfigValues } from "../../recommendation/constants";
+import { RECOMMENDATION_CONFIG_DEFAULTS, type RecommendationConfigValues } from "../../recommendation/constants";
 
 export type RecommendationConfigDocument = RecommendationConfigValues & {
   key: string;
@@ -21,6 +21,18 @@ const recommendationConfigSchema = new Schema<RecommendationConfigDocument>(
     minAheadOnRouteMiles: { type: Number, required: true, min: 0, max: 25 },
     sweetSpotMinPercent: { type: Number, required: true, min: 0, max: 100 },
     sweetSpotMaxPercent: { type: Number, required: true, min: 0, max: 100 },
+    minGallonsPerStop: {
+      type: Number,
+      default: RECOMMENDATION_CONFIG_DEFAULTS.minGallonsPerStop,
+      min: 0,
+      max: 100,
+    },
+    fuelStopCostDollars: {
+      type: Number,
+      default: RECOMMENDATION_CONFIG_DEFAULTS.fuelStopCostDollars,
+      min: 0,
+      max: 500,
+    },
   },
   { timestamps: true },
 );

@@ -1,5 +1,6 @@
 import type { RecommendationConfigValues } from "../constants";
 import type { CorridorStationView, FuelPlanStopView, FuelPlanView } from "./fuel-plan.service";
+import { gallonsToBuy, searchFuelStops, type FuelStopSearchInput } from "./fuel-stop-search";
 
 /** Hard cap so a bad corridor never floods Trimble with FuelStops. */
 export const DEFAULT_MAX_FUEL_STOPS = 8;
@@ -17,6 +18,7 @@ export type FuelStopChainCandidate = {
   effectivePricePerGallon: number;
   /** Absolute miles along the route polyline from the origin. */
   absoluteAlongRouteMiles: number;
+  detourMiles?: number;
 };
 
 export type FuelStopChainResult = {
@@ -58,19 +60,12 @@ export function corridorStationsToChainCandidates(
     longitude: station.longitude,
     effectivePricePerGallon: station.effectivePricePerGallon,
     absoluteAlongRouteMiles: truckAlongRouteMiles + station.distanceAlongRouteMiles,
+    detourMiles: station.detourMiles,
   }));
-}
-
-function roundGallons(value: number) {
-  return Math.round(value * 10) / 10;
 }
 
 function roundMiles(value: number) {
   return Math.round(value * 10) / 10;
-}
-
-function tankHopMiles(tank: number, mpg: number, reservePercent: number, fillPercent: number) {
-  return Math.max(0, ((fillPercent - reservePercent) / 100) * tank * mpg);
 }
 
 function rankByPrice(candidates: FuelStopChainCandidate[]) {
@@ -134,86 +129,6 @@ function cheapestOnRouteStop(
   });
 }
 
-/** Min-cost later stops after Fuel 1. Hop limit is tank range after a fill, not starting range. */
-function planLaterStops(
-  first: FuelStopChainCandidate,
-  candidates: FuelStopChainCandidate[],
-  destinationAlong: number,
-  maxHopMiles: number,
-  mpg: number,
-): FuelStopChainCandidate[] | undefined {
-  const later = candidates
-    .filter(
-      (candidate) =>
-        candidate.absoluteAlongRouteMiles > first.absoluteAlongRouteMiles &&
-        candidate.absoluteAlongRouteMiles < destinationAlong,
-    )
-    .sort((left, right) => left.absoluteAlongRouteMiles - right.absoluteAlongRouteMiles);
-  const nodes = [...later, undefined];
-  const along = (index: number) =>
-    index < later.length ? later[index]!.absoluteAlongRouteMiles : destinationAlong;
-  const cost = Array.from({ length: nodes.length }, () => Number.POSITIVE_INFINITY);
-  const next = Array.from({ length: nodes.length }, () => -1);
-  cost[nodes.length - 1] = 0;
-
-  for (let index = nodes.length - 2; index >= 0; index -= 1) {
-    const price = later[index]!.effectivePricePerGallon;
-    for (let ahead = index + 1; ahead < nodes.length; ahead += 1) {
-      const hop = along(ahead) - along(index);
-      if (hop > maxHopMiles) {
-        break;
-      }
-      const total = (hop / mpg) * price + cost[ahead]!;
-      if (total < cost[index]!) {
-        cost[index] = total;
-        next[index] = ahead;
-      }
-    }
-  }
-
-  const firstHopLimit = destinationAlong - first.absoluteAlongRouteMiles;
-  let bestCost = firstHopLimit <= maxHopMiles ? (firstHopLimit / mpg) * first.effectivePricePerGallon : Number.POSITIVE_INFINITY;
-  let bestNext = -1;
-  for (let index = 0; index < later.length; index += 1) {
-    const hop = later[index]!.absoluteAlongRouteMiles - first.absoluteAlongRouteMiles;
-    if (hop > maxHopMiles) {
-      break;
-    }
-    const total = (hop / mpg) * first.effectivePricePerGallon + cost[index]!;
-    if (total < bestCost) {
-      bestCost = total;
-      bestNext = index;
-    }
-  }
-
-  if (!Number.isFinite(bestCost)) {
-    return undefined;
-  }
-
-  const path: FuelStopChainCandidate[] = [];
-  for (let index = bestNext; index >= 0 && index < later.length; index = next[index]!) {
-    path.push(later[index]!);
-    if (next[index]! < 0) {
-      break;
-    }
-  }
-  return path;
-}
-
-function gallonsToBuy(options: {
-  hopMiles: number;
-  mpg: number;
-  reserveGallons: number;
-  arrivalGallons: number;
-  tankCapacityGallons: number;
-}) {
-  const leaveGallons = Math.min(
-    options.tankCapacityGallons,
-    options.reserveGallons + options.hopMiles / options.mpg,
-  );
-  return roundGallons(Math.max(0, Math.min(options.tankCapacityGallons - options.arrivalGallons, leaveGallons - options.arrivalGallons)));
-}
-
 function assignStopFills(
   chosen: FuelStopChainCandidate[],
   input: ChainInput,
@@ -253,7 +168,7 @@ function assignStopFills(
 
 /**
  * One-shot fuel plan for the remaining route.
- * Starting range gates Fuel 1; later stops minimize trip fuel cost by price and distance.
+ * Starting range gates Fuel 1; the whole sequence is chosen by fuel, stop, and detour cost.
  */
 export function buildFuelStopChain(input: ChainInput): FuelStopChainResult {
   const maxFuelStops = input.maxFuelStops ?? DEFAULT_MAX_FUEL_STOPS;
@@ -280,34 +195,35 @@ export function buildFuelStopChain(input: ChainInput): FuelStopChainResult {
     };
   }
 
-  const maxHopMiles = tankHopMiles(
-    input.fuelRange.tankCapacityGallons,
-    input.fuelRange.mpg,
-    input.config.defaultReserveFuelPercent,
-    100,
-  );
-
-  let cappedStops: FuelPlanStopView[] | undefined;
-  for (const first of rankByPrice(firstReachable)) {
-    const later = planLaterStops(first, input.candidates, destinationAlong, maxHopMiles, input.fuelRange.mpg);
-    if (!later) {
-      continue;
-    }
-    const chosen = [first, ...later];
-    const stops = assignStopFills(chosen, input, destinationAlong);
-    if ((stops[0]?.suggestedGallons ?? 0) <= 0) {
-      continue;
-    }
-    if (chosen.length > maxFuelStops) {
-      cappedStops ??= assignStopFills(chosen.slice(0, maxFuelStops), input, destinationAlong);
-      continue;
-    }
-    return { stops, canReachDestination: true, remainingMiles, cheapestOnRoute };
+  const tank = input.fuelRange.tankCapacityGallons;
+  const search: FuelStopSearchInput<FuelStopChainCandidate> = {
+    candidates: input.candidates,
+    currentAlongRouteMiles: input.currentAlongRouteMiles,
+    destinationAlongRouteMiles: destinationAlong,
+    startGallons: (tank * input.fuelPercent) / 100,
+    reserveGallons: (tank * input.config.defaultReserveFuelPercent) / 100,
+    tankCapacityGallons: tank,
+    mpg: input.fuelRange.mpg,
+    usableRangeMiles,
+    minAheadOnRouteMiles: input.config.minAheadOnRouteMiles,
+    minGallonsPerStop: input.config.minGallonsPerStop,
+    fuelStopCostDollars: input.config.fuelStopCostDollars,
+  };
+  const uncapped = searchFuelStops(search);
+  const chosen =
+    uncapped && uncapped.length > maxFuelStops ? searchFuelStops({ ...search, maxFuelStops }) : uncapped;
+  if (chosen) {
+    return {
+      stops: assignStopFills(chosen, input, destinationAlong),
+      canReachDestination: true,
+      remainingMiles,
+      cheapestOnRoute,
+    };
   }
 
-  if (cappedStops) {
+  if (uncapped) {
     return {
-      stops: cappedStops,
+      stops: assignStopFills(uncapped.slice(0, maxFuelStops), input, destinationAlong),
       canReachDestination: false,
       remainingMiles,
       cheapestOnRoute,

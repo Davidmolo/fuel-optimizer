@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RECOMMENDATION_CONFIG_DEFAULTS } from "../../recommendation/constants";
 
 const recommendationConfigBodySchema = z
   .object({
@@ -13,6 +14,12 @@ const recommendationConfigBodySchema = z
     minAheadOnRouteMiles: z.coerce.number().min(0).max(25),
     sweetSpotMinPercent: z.coerce.number().min(0).max(100),
     sweetSpotMaxPercent: z.coerce.number().min(0).max(100),
+    minGallonsPerStop: z.coerce.number().min(0).max(100).default(RECOMMENDATION_CONFIG_DEFAULTS.minGallonsPerStop),
+    fuelStopCostDollars: z.coerce
+      .number()
+      .min(0)
+      .max(500)
+      .default(RECOMMENDATION_CONFIG_DEFAULTS.fuelStopCostDollars),
   })
   .refine((value) => value.sweetSpotMinPercent <= value.sweetSpotMaxPercent, {
     message: "Sweet spot minimum must be less than or equal to sweet spot maximum",

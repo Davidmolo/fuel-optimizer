@@ -5,6 +5,7 @@ import Card from "@/components/common/card";
 import Input from "@/components/common/input";
 import Label from "@/components/common/label";
 import RecommendationRoutingCostEstimator from "@/components/settings/recommendation-routing-cost-estimator";
+import { text } from "@/constants/text";
 
 export type RecommendationConfigFormValues = {
   corridorBufferMiles: string;
@@ -18,6 +19,8 @@ export type RecommendationConfigFormValues = {
   minAheadOnRouteMiles: string;
   sweetSpotMinPercent: string;
   sweetSpotMaxPercent: string;
+  minGallonsPerStop: string;
+  fuelStopCostDollars: string;
 };
 
 type RecommendationConfigFormProps = {
@@ -193,6 +196,38 @@ export default function RecommendationConfigForm({
                 onChange={(e) => onChange("defaultReserveFuelPercent", e.target.value)}
                 required
               />
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-5">
+          <SectionTitle title={text.settings.fuelPlan.title} description={text.settings.fuelPlan.description} />
+          <div className="grid gap-5 md:grid-cols-2">
+            <div>
+              <Label htmlFor="minGallonsPerStop">{text.settings.fuelPlan.minGallons}</Label>
+              <Input
+                id="minGallonsPerStop"
+                type="number"
+                min={0}
+                max={100}
+                value={values.minGallonsPerStop}
+                onChange={(e) => onChange("minGallonsPerStop", e.target.value)}
+                required
+              />
+              <FieldHint>{text.settings.fuelPlan.minGallonsHint}</FieldHint>
+            </div>
+            <div>
+              <Label htmlFor="fuelStopCostDollars">{text.settings.fuelPlan.stopCost}</Label>
+              <Input
+                id="fuelStopCostDollars"
+                type="number"
+                min={0}
+                max={500}
+                value={values.fuelStopCostDollars}
+                onChange={(e) => onChange("fuelStopCostDollars", e.target.value)}
+                required
+              />
+              <FieldHint>{text.settings.fuelPlan.stopCostHint}</FieldHint>
             </div>
           </div>
         </section>

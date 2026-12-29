@@ -11,6 +11,8 @@ export const RECOMMENDATION_CONFIG_DEFAULTS = {
   minAheadOnRouteMiles: 1,
   sweetSpotMinPercent: 25,
   sweetSpotMaxPercent: 75,
+  minGallonsPerStop: 15,
+  fuelStopCostDollars: 20,
 } as const;
 
 export type RecommendationConfigValues = {
@@ -25,6 +27,8 @@ export type RecommendationConfigValues = {
   minAheadOnRouteMiles: number;
   sweetSpotMinPercent: number;
   sweetSpotMaxPercent: number;
+  minGallonsPerStop: number;
+  fuelStopCostDollars: number;
 };
 
 /** @deprecated Use RECOMMENDATION_CONFIG_DEFAULTS.corridorBufferMiles */

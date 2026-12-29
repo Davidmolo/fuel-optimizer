@@ -24,6 +24,8 @@ const defaultValues: RecommendationConfigFormValues = {
   minAheadOnRouteMiles: "1",
   sweetSpotMinPercent: "25",
   sweetSpotMaxPercent: "75",
+  minGallonsPerStop: "15",
+  fuelStopCostDollars: "20",
 };
 
 function toFormValues(data: RecommendationConfigData): RecommendationConfigFormValues {
@@ -39,6 +41,8 @@ function toFormValues(data: RecommendationConfigData): RecommendationConfigFormV
     minAheadOnRouteMiles: String(data.minAheadOnRouteMiles),
     sweetSpotMinPercent: String(data.sweetSpotMinPercent),
     sweetSpotMaxPercent: String(data.sweetSpotMaxPercent),
+    minGallonsPerStop: String(data.minGallonsPerStop),
+    fuelStopCostDollars: String(data.fuelStopCostDollars),
   };
 }
 
@@ -94,6 +98,8 @@ export default function FuelRecommendationsSettingsPage() {
         minAheadOnRouteMiles: Number(values.minAheadOnRouteMiles),
         sweetSpotMinPercent: Number(values.sweetSpotMinPercent),
         sweetSpotMaxPercent: Number(values.sweetSpotMaxPercent),
+        minGallonsPerStop: Number(values.minGallonsPerStop),
+        fuelStopCostDollars: Number(values.fuelStopCostDollars),
       };
 
       const result = await apiRequest<RecommendationConfigData>("/api/v1/recommendation-config", {

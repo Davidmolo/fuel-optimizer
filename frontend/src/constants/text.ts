@@ -208,6 +208,14 @@ export const text = {
   },
   settings: {
     subtitle: "Manage recommendations, fuel prices, data sync, accounts, and the CoPilot lab",
+    fuelPlan: {
+      title: "Fuel plan",
+      description: "Keep planned fuel stops practical for the driver.",
+      minGallons: "Minimum gallons per stop",
+      minGallonsHint: "Smaller purchases are only planned when the route needs them.",
+      stopCost: "Cost per fuel stop ($)",
+      stopCostHint: "An extra stop is added only when it saves more than this.",
+    },
   },
   fuelPrices: {
     tab: "Fuel prices",
