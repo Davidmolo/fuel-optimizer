@@ -23,12 +23,20 @@ export function usesTrimbleRouting() {
   return isTrimbleRoutingConfigured();
 }
 
-export async function computeDrivingRoute(waypoints: GeoPoint[]): Promise<DrivingRouteResult> {
-  if (isTrimbleRoutingConfigured()) {
-    return computeTrimbleDrivingRoute(waypoints);
+const inFlightRoutes = new Map<string, Promise<DrivingRouteResult>>();
+
+/** Concurrent callers asking for the same route, such as the map and the fuel plan, share one request. */
+export function computeDrivingRoute(waypoints: GeoPoint[]): Promise<DrivingRouteResult> {
+  const key = waypoints.map((point) => `${point.lat},${point.lng}`).join(";");
+  const pending = inFlightRoutes.get(key);
+  if (pending) {
+    return pending;
   }
 
-  return computeOsrmDrivingRoute(waypoints);
+  const compute = isTrimbleRoutingConfigured() ? computeTrimbleDrivingRoute : computeOsrmDrivingRoute;
+  const request = compute(waypoints).finally(() => inFlightRoutes.delete(key));
+  inFlightRoutes.set(key, request);
+  return request;
 }
 
 export async function computeDrivingDistancesFromOrigin(options: {
