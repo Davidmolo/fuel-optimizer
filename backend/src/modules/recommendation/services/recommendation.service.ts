@@ -236,31 +236,15 @@ export async function getRecommendationForTruck(identifier: string, options: Get
     reserveFuelPercent: recommendationConfig.defaultReserveFuelPercent,
   });
 
-  if (fuelRange.usableRangeMiles <= 0) {
-    const lowFuelMessage =
-      fuelPercent <= recommendationConfig.defaultReserveFuelPercent
-        ? "Remaining fuel is below the reserve threshold. Refuel before requesting recommendations."
-        : "Remaining usable fuel range is zero. Check tank capacity settings or refuel before requesting recommendations.";
-
-    return buildRecommendationView({
-      tripContext: activeTripContext,
-      status: "not_ready",
-      message: lowFuelMessage,
-      fuelRange,
-      corridor: {
-        bufferMiles: recommendationConfig.corridorBufferMiles,
-        pointCount: routePolyline.polyline.length,
-        routeLengthMiles: routePolyline.routeLengthMiles,
-      },
-      isDemo,
-    });
-  }
-
   const nearDestination = isDegenerateRecommendationRoute(routePolyline.routeLengthMiles);
   const useRadialSearch = isCollapsedRecommendationRoute(routePolyline.routeLengthMiles);
   const searchMode = useRadialSearch ? ("radial" as const) : ("corridor" as const);
+  const radialSearchMiles =
+    fuelRange.usableRangeMiles > 0
+      ? fuelRange.usableRangeMiles
+      : recommendationConfig.maxSearchAheadMiles;
   const stationSearchRadiusMiles = useRadialSearch
-    ? Math.min(fuelRange.usableRangeMiles, recommendationConfig.maxSearchAheadMiles)
+    ? Math.min(radialSearchMiles, recommendationConfig.maxSearchAheadMiles)
     : corridorSearchMiles;
 
   const corridor = buildRouteCorridor(routePolyline.polyline, recommendationConfig.corridorBufferMiles);
@@ -314,7 +298,7 @@ export async function getRecommendationForTruck(identifier: string, options: Get
   const corridorStations = useRadialSearch
     ? listRadialStationCandidates({
         truckPosition: { lat: truckLatitude, lng: truckLongitude },
-        usableRangeMiles: fuelRange.usableRangeMiles,
+        usableRangeMiles: radialSearchMiles,
         config: recommendationConfig,
         stations,
         pricingByLocationId,

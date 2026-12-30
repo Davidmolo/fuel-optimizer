@@ -5,6 +5,8 @@ import { gallonsToBuy, searchFuelStops, type FuelStopSearchInput } from "./fuel-
 /** Hard cap so a bad corridor never floods Trimble with FuelStops. */
 export const DEFAULT_MAX_FUEL_STOPS = 8;
 
+const MAX_NEAREST_FALLBACK_STOPS = 3;
+
 export type FuelStopChainCandidate = {
   relayAccount: CorridorStationView["relayAccount"];
   relayLocationId: string;
@@ -79,6 +81,86 @@ function rankByPrice(candidates: FuelStopChainCandidate[]) {
 
 function pickCheapest(candidates: FuelStopChainCandidate[]) {
   return rankByPrice(candidates)[0];
+}
+
+function partnerStationsAhead(
+  candidates: FuelStopChainCandidate[],
+  currentAlong: number,
+  destinationAlong: number,
+  minAheadOnRouteMiles: number,
+) {
+  return candidates
+    .filter((candidate) => {
+      const miles = candidate.absoluteAlongRouteMiles - currentAlong;
+      return miles >= minAheadOnRouteMiles && candidate.absoluteAlongRouteMiles < destinationAlong;
+    })
+    .sort(
+      (left, right) =>
+        left.absoluteAlongRouteMiles - currentAlong - (right.absoluteAlongRouteMiles - currentAlong),
+    );
+}
+
+function nearestPartnerFallback(
+  input: ChainInput,
+  destinationAlong: number,
+  remainingMiles: number,
+  usableRangeMiles: number,
+  cheapestOnRoute: FuelPlanStopView | undefined,
+): FuelStopChainResult {
+  const ahead = partnerStationsAhead(
+    input.candidates,
+    input.currentAlongRouteMiles,
+    destinationAlong,
+    input.config.minAheadOnRouteMiles,
+  );
+  if (ahead.length === 0) {
+    return {
+      stops: [],
+      canReachDestination: false,
+      remainingMiles,
+      cheapestOnRoute,
+      blockedReason: `No contracted fuel stop within the remaining ${roundMiles(usableRangeMiles)} mi usable range (${roundMiles(remainingMiles)} mi still to destination).`,
+    };
+  }
+
+  const tank = input.fuelRange.tankCapacityGallons;
+  const mpg = input.fuelRange.mpg;
+  const remainingRangeMiles = ((tank * input.fuelPercent) / 100) * mpg;
+  const nearestMiles = ahead[0]!.absoluteAlongRouteMiles - input.currentAlongRouteMiles;
+
+  if (nearestMiles <= remainingRangeMiles) {
+    const chosen = [ahead[0]!];
+    return {
+      stops: assignStopFills(chosen, input, destinationAlong).map((stop, index) =>
+        index === 0
+          ? {
+              ...stop,
+              reason: `Nearest partner stop ${roundMiles(nearestMiles)} mi ahead. This may use reserve fuel.`,
+            }
+          : stop,
+      ),
+      canReachDestination: false,
+      remainingMiles,
+      cheapestOnRoute,
+      blockedReason: `No partner stop within ${roundMiles(usableRangeMiles)} mi usable range. Nearest is ${roundMiles(nearestMiles)} mi ahead and may require using reserve fuel.`,
+    };
+  }
+
+  const chosen = ahead.slice(0, MAX_NEAREST_FALLBACK_STOPS);
+  return {
+    stops: assignStopFills(chosen, input, destinationAlong).map((stop, index) =>
+      index === 0
+        ? {
+            ...stop,
+            reason: `Nearest partner option ${roundMiles(nearestMiles)} mi ahead — beyond current fuel range.`,
+          }
+        : stop,
+    ),
+    canReachDestination: false,
+    remainingMiles,
+    cheapestOnRoute,
+    blockedReason: `No partner stop is within the truck's remaining fuel (${roundMiles(usableRangeMiles)} mi usable). Nearest options are ${roundMiles(nearestMiles)} mi or farther ahead.`,
+  };
 }
 
 function toPlanStop(
@@ -186,13 +268,7 @@ export function buildFuelStopChain(input: ChainInput): FuelStopChainResult {
     return miles >= input.config.minAheadOnRouteMiles && miles <= usableRangeMiles && candidate.absoluteAlongRouteMiles < destinationAlong;
   });
   if (firstReachable.length === 0) {
-    return {
-      stops: [],
-      canReachDestination: false,
-      remainingMiles,
-      cheapestOnRoute,
-      blockedReason: `No contracted fuel stop within the remaining ${roundMiles(usableRangeMiles)} mi usable range (${roundMiles(remainingMiles)} mi still to destination).`,
-    };
+    return nearestPartnerFallback(input, destinationAlong, remainingMiles, usableRangeMiles, cheapestOnRoute);
   }
 
   const tank = input.fuelRange.tankCapacityGallons;

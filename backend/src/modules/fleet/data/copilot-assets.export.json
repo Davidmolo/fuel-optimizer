@@ -20,13 +20,6 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "649",
-    "externalName": "Chris Brittain #241",
-    "status": "Activated",
-    "dispatcherName": "Alex",
-    "productAddons": "TripManagement"
-  },
-  {
     "assetId": "1037",
     "externalName": "Richard Frank #248",
     "status": "Activated",
@@ -41,15 +34,15 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "653",
-    "externalName": "Chawndrey Glass #252",
+    "assetId": "649",
+    "externalName": "Chris Brittain #241",
     "status": "Activated",
-    "dispatcherName": "Alex M",
+    "dispatcherName": "Alex",
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "1033",
-    "externalName": "Craig Greene #254",
+    "assetId": "653",
+    "externalName": "Chawndrey Glass #252",
     "status": "Activated",
     "dispatcherName": "Alex M",
     "productAddons": "TripManagement"
@@ -62,8 +55,15 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "1021",
-    "externalName": "Carlos Crayton #270",
+    "assetId": "767",
+    "externalName": "Mirza Forto #266",
+    "status": "Activated",
+    "dispatcherName": "Alex M",
+    "productAddons": "TripManagement"
+  },
+  {
+    "assetId": "1033",
+    "externalName": "Craig Greene #254",
     "status": "Activated",
     "dispatcherName": "Alex M",
     "productAddons": "TripManagement"
@@ -76,15 +76,15 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "767",
-    "externalName": "Mirza Forto #266",
+    "assetId": "1021",
+    "externalName": "Carlos Crayton #270",
     "status": "Activated",
     "dispatcherName": "Alex M",
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "916",
-    "externalName": "Teairre Moore #247",
+    "assetId": "1001",
+    "externalName": "Wayne Rossman #262",
     "status": "Activated",
     "dispatcherName": "Andre",
     "productAddons": "TripManagement"
@@ -97,22 +97,35 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "1001",
-    "externalName": "Wayne Rossman #262",
+    "assetId": "916",
+    "externalName": "Teairre Moore #247",
     "status": "Activated",
     "dispatcherName": "Andre",
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "1019",
-    "externalName": "Thomas Torres #210 (438335)",
+    "assetId": "965",
+    "externalName": "Patrick Huggins #259",
+    "status": "Unassigned",
+    "dispatcherName": "Chris"
+  },
+  {
+    "assetId": "1039",
+    "externalName": "Andre Prospere #699",
     "status": "Activated",
     "dispatcherName": "Chris",
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "1039",
-    "externalName": "Andre Prospere #699",
+    "assetId": "1017",
+    "externalName": "Tony Reid #185",
+    "status": "Activated",
+    "dispatcherName": "Chris",
+    "productAddons": "TripManagement"
+  },
+  {
+    "assetId": "1019",
+    "externalName": "Thomas Torres #210 (438335)",
     "status": "Activated",
     "dispatcherName": "Chris",
     "productAddons": "TripManagement"
@@ -132,37 +145,31 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "965",
-    "externalName": "Patrick Huggins #259",
-    "status": "Unassigned",
-    "dispatcherName": "Chris"
-  },
-  {
-    "assetId": "1017",
-    "externalName": "Tony Reid #185",
-    "status": "Activated",
-    "dispatcherName": "Chris",
-    "productAddons": "TripManagement"
-  },
-  {
-    "assetId": "637",
-    "externalName": "637",
-    "status": "Activated",
-    "dispatcherName": "Christopher Herring",
-    "productAddons": "TripManagement"
-  },
-  {
-    "assetId": "967",
-    "externalName": "Jerome Kincaid #267",
-    "status": "Activated",
-    "dispatcherName": "Daisy",
-    "productAddons": "TripManagement"
-  },
-  {
     "assetId": "686",
     "externalName": "Gerald Kalyesubula #272",
     "status": "Activated",
     "dispatcherName": "Daisy",
+    "productAddons": "TripManagement"
+  },
+  {
+    "assetId": "809",
+    "externalName": "Sheick Dorleh #274",
+    "status": "Activated",
+    "dispatcherName": "Dylan",
+    "productAddons": "TripManagement"
+  },
+  {
+    "assetId": "915",
+    "externalName": "Robert Moreland #200",
+    "status": "Activated",
+    "dispatcherName": "Dylan",
+    "productAddons": "TripManagement"
+  },
+  {
+    "assetId": "1000",
+    "externalName": "Deandre Meighan #243",
+    "status": "Activated",
+    "dispatcherName": "Dylan",
     "productAddons": "TripManagement"
   },
   {
@@ -180,13 +187,6 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "1000",
-    "externalName": "Deandre Meighan #243",
-    "status": "Activated",
-    "dispatcherName": "Dylan",
-    "productAddons": "TripManagement"
-  },
-  {
     "assetId": "946",
     "externalName": "Maxwell Evariste #253",
     "status": "Activated",
@@ -196,20 +196,6 @@
   {
     "assetId": "959",
     "externalName": "Mykell Earl #257",
-    "status": "Activated",
-    "dispatcherName": "Dylan",
-    "productAddons": "TripManagement"
-  },
-  {
-    "assetId": "809",
-    "externalName": "Sheick Dorleh #274",
-    "status": "Activated",
-    "dispatcherName": "Dylan",
-    "productAddons": "TripManagement"
-  },
-  {
-    "assetId": "915",
-    "externalName": "Robert Moreland #200",
     "status": "Activated",
     "dispatcherName": "Dylan",
     "productAddons": "TripManagement"
@@ -271,10 +257,10 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "1020",
-    "externalName": "1020",
+    "assetId": "1052",
+    "externalName": "1052",
     "status": "Activated",
-    "dispatcherName": "Joseph Wimmer",
+    "dispatcherName": "John Brooks",
     "productAddons": "TripManagement"
   },
   {
@@ -313,6 +299,13 @@
     "productAddons": "TripManagement"
   },
   {
+    "assetId": "1008",
+    "externalName": "Chevarres Smith #199",
+    "status": "Activated",
+    "dispatcherName": "Milan",
+    "productAddons": "TripManagement"
+  },
+  {
     "assetId": "648",
     "externalName": "Ronnie Sieg #263",
     "status": "Unassigned",
@@ -326,13 +319,6 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "925",
-    "externalName": "Abraham Lanz #264",
-    "status": "Activated",
-    "dispatcherName": "Milan",
-    "productAddons": "TripManagement"
-  },
-  {
     "assetId": "986",
     "externalName": "Jonathan Minor #195",
     "status": "Activated",
@@ -340,36 +326,22 @@
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "1008",
-    "externalName": "Chevarres Smith #199",
+    "assetId": "925",
+    "externalName": "Abraham Lanz #264",
     "status": "Activated",
     "dispatcherName": "Milan",
     "productAddons": "TripManagement"
   },
   {
-    "assetId": "1044",
-    "externalName": "1044",
+    "assetId": "1053",
+    "externalName": "1053",
     "status": "Activated",
-    "dispatcherName": "Nathaniel Smith",
-    "productAddons": "TripManagement"
-  },
-  {
-    "assetId": "1010",
-    "externalName": "Francois Mills #237",
-    "status": "Activated",
-    "dispatcherName": "Nikola",
+    "dispatcherName": "Mohamed Abdukadir",
     "productAddons": "TripManagement"
   },
   {
     "assetId": "941",
     "externalName": "Rashard Morgan #268",
-    "status": "Activated",
-    "dispatcherName": "Nikola",
-    "productAddons": "TripManagement"
-  },
-  {
-    "assetId": "939",
-    "externalName": "Rahul Sood #260",
     "status": "Activated",
     "dispatcherName": "Nikola",
     "productAddons": "TripManagement"

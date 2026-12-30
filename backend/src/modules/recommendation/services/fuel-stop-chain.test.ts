@@ -89,7 +89,7 @@ describe("buildFuelStopChain", () => {
     assert.ok((result.stops[1]?.milesFromPreviousStop ?? 0) <= 828.75);
   });
 
-  it("reports unreachable gap when no station is in range", () => {
+  it("suggests the nearest partner station ahead when nothing is within usable range", () => {
     const result = buildFuelStopChain({
       currentAlongRouteMiles: 0,
       destinationAlongRouteMiles: 800,
@@ -100,8 +100,24 @@ describe("buildFuelStopChain", () => {
     });
 
     assert.equal(result.canReachDestination, false);
-    assert.equal(result.stops.length, 0);
-    assert.match(result.blockedReason ?? "", /No contracted fuel stop/);
+    assert.equal(result.stops.length, 1);
+    assert.equal(result.stops[0]?.relayLocationId, "too-far");
+    assert.match(result.blockedReason ?? "", /remaining fuel/i);
+  });
+
+  it("warns about reserve fuel when the nearest partner stop is within remaining tank range", () => {
+    const result = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 800,
+      fuelPercent: 40,
+      fuelRange: baseFuelRange,
+      config,
+      candidates: [candidate("ahead", 350, 3.0)],
+    });
+
+    assert.equal(result.canReachDestination, false);
+    assert.equal(result.stops[0]?.relayLocationId, "ahead");
+    assert.match(result.blockedReason ?? "", /reserve fuel/i);
   });
 
   it("respects maxFuelStops cap", () => {
@@ -267,9 +283,9 @@ describe("buildFuelStopChain", () => {
     const plan = planFrom(result, 20, 48.8);
 
     assert.equal(result.canReachDestination, false);
-    assert.equal(result.stops.length, 0);
-    assert.match(result.blockedReason ?? "", /No contracted fuel stop within the remaining 48.8 mi/);
-    assert.equal(plan.now, undefined);
+    assert.equal(result.stops[0]?.relayLocationId, "loves:670");
+    assert.match(result.blockedReason ?? "", /reserve fuel/i);
+    assert.equal(plan.now?.relayLocationId, "loves:670");
     assert.equal(plan.canReachCheapestDirectly, false);
   });
 });
@@ -338,8 +354,8 @@ describe("buildFuelPlanFromChain", () => {
     });
 
     const plan = planFrom(chain, 20, 48.8);
-    assert.equal(plan.now, undefined);
+    assert.equal(plan.now?.relayLocationId, "too-far");
     assert.equal(plan.canReachCheapestDirectly, false);
-    assert.match(plan.blockedReason ?? "", /No contracted fuel stop/);
+    assert.match(plan.blockedReason ?? "", /beyond current fuel range|remaining fuel/i);
   });
 });
