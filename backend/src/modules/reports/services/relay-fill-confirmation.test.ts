@@ -43,6 +43,7 @@ describe("confirmRelayFill", () => {
     if (result.status === "confirmed") {
       assert.equal(result.gallons, 120);
       assert.equal(result.planStationId, "loves:874");
+      assert.equal(result.gpsStartedAt.toISOString(), "2026-12-23T12:05:00.000Z");
     }
   });
 

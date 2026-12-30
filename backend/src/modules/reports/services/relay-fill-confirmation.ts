@@ -32,6 +32,7 @@ export type RelayFillConfirmation =
       transactionId: string;
       planStationId: string;
       truckUnit: string;
+      gpsStartedAt: Date;
       gallons?: number;
       amountPaid?: number;
       pricePerGallon?: number;
@@ -145,6 +146,7 @@ export function confirmRelayFill(input: {
     transactionId: input.fill.transactionId,
     planStationId: mapped.planStationId,
     truckUnit: match.truckUnit,
+    gpsStartedAt: match.startedAt,
     gallons: input.fill.gallons,
     amountPaid: input.fill.amountPaid,
     pricePerGallon: input.fill.pricePerGallon,

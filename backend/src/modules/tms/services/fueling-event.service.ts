@@ -196,35 +196,54 @@ export async function confirmRelayFillsFromArchive() {
       gpsEvents: events,
     });
 
-    await FuelingEventModel.findOneAndUpdate(
-      { transactionId: transaction.transactionId },
-      {
-        $set: {
-          truckUnit: result.truckUnit || "unknown",
-          status: result.status,
-          planStationId: "planStationId" in result ? result.planStationId : undefined,
-          relayLocationId: transaction.locationId,
-          relayAccount: transaction.relayAccount,
-          transactionId: transaction.transactionId,
-          gallons: transaction.gallons,
-          amountPaid: transaction.amountPaid,
-          occurredAt: transaction.occurredAt,
-          mappingError: result.status === "mapping_failed" ? result.reason : undefined,
-        },
-      },
-      { upsert: true },
-    );
+    const fillUpdate = {
+      truckUnit: result.status === "confirmed" ? result.truckUnit : (result.truckUnit || "unknown"),
+      status: result.status,
+      planStationId: "planStationId" in result ? result.planStationId : undefined,
+      relayLocationId: transaction.locationId,
+      relayAccount: transaction.relayAccount,
+      transactionId: transaction.transactionId,
+      gallons: transaction.gallons,
+      amountPaid: transaction.amountPaid,
+      occurredAt: transaction.occurredAt,
+      mappingError: result.status === "mapping_failed" ? result.reason : undefined,
+    };
 
     if (result.status === "confirmed") {
-      confirmed += 1;
-      await FuelingEventModel.updateMany(
-        { truckUnit: result.truckUnit, planStationId: result.planStationId, status: { $in: ["started", "major_detour"] } },
-        { $set: { status: "confirmed", transactionId: result.transactionId, gallons: result.gallons } },
+      const merged = await FuelingEventModel.findOneAndUpdate(
+        {
+          truckUnit: result.truckUnit,
+          planStationId: result.planStationId,
+          status: { $in: ["started", "major_detour"] },
+          gpsStartedAt: result.gpsStartedAt,
+        },
+        { $set: fillUpdate },
+        { new: true },
       );
-    } else if (result.status === "unmatched") {
-      unmatched += 1;
+      if (merged) {
+        await FuelingEventModel.deleteMany({
+          transactionId: result.transactionId,
+          _id: { $ne: merged._id },
+        });
+      } else {
+        await FuelingEventModel.findOneAndUpdate(
+          { transactionId: transaction.transactionId },
+          { $set: fillUpdate },
+          { upsert: true },
+        );
+      }
+      confirmed += 1;
     } else {
-      mappingFailed += 1;
+      await FuelingEventModel.findOneAndUpdate(
+        { transactionId: transaction.transactionId },
+        { $set: fillUpdate },
+        { upsert: true },
+      );
+      if (result.status === "unmatched") {
+        unmatched += 1;
+      } else {
+        mappingFailed += 1;
+      }
     }
   }
 
