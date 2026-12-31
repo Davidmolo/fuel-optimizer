@@ -7,6 +7,7 @@ import {
 export const RELAY_CONFIRM_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 export type GpsFuelingEvent = {
+  fuelingEventId?: string;
   truckUnit: string;
   planStationId: string;
   relayAccount: string;
@@ -32,6 +33,7 @@ export type RelayFillConfirmation =
       transactionId: string;
       planStationId: string;
       truckUnit: string;
+      fuelingEventId?: string;
       gpsStartedAt: Date;
       gallons?: number;
       amountPaid?: number;
@@ -146,6 +148,7 @@ export function confirmRelayFill(input: {
     transactionId: input.fill.transactionId,
     planStationId: mapped.planStationId,
     truckUnit: match.truckUnit,
+    fuelingEventId: match.fuelingEventId,
     gpsStartedAt: match.startedAt,
     gallons: input.fill.gallons,
     amountPaid: input.fill.amountPaid,

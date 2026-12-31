@@ -152,6 +152,7 @@ export async function confirmRelayFillsFromArchive() {
   const events = gpsEvents.flatMap((event) =>
     event.planStationId && event.gpsStartedAt
       ? [{
+          fuelingEventId: String(event._id),
           truckUnit: event.truckUnit,
           planStationId: event.planStationId,
           relayAccount: event.relayAccount ?? "blue_stallion",
@@ -210,22 +211,16 @@ export async function confirmRelayFillsFromArchive() {
     };
 
     if (result.status === "confirmed") {
-      const merged = await FuelingEventModel.findOneAndUpdate(
-        {
-          truckUnit: result.truckUnit,
-          planStationId: result.planStationId,
-          status: { $in: ["started", "major_detour"] },
-          gpsStartedAt: result.gpsStartedAt,
-        },
-        { $set: fillUpdate },
-        { new: true },
-      );
-      if (merged) {
-        await FuelingEventModel.deleteMany({
-          transactionId: result.transactionId,
-          _id: { $ne: merged._id },
-        });
-      } else {
+      const targetId = result.fuelingEventId;
+      await FuelingEventModel.deleteMany({
+        transactionId: result.transactionId,
+        ...(targetId ? { _id: { $ne: targetId } } : {}),
+      });
+
+      const merged = targetId
+        ? await FuelingEventModel.findByIdAndUpdate(targetId, { $set: fillUpdate }, { new: true })
+        : null;
+      if (!merged) {
         await FuelingEventModel.findOneAndUpdate(
           { transactionId: transaction.transactionId },
           { $set: fillUpdate },
