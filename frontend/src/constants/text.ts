@@ -215,6 +215,8 @@ export const text = {
       minGallonsHint: "Smaller purchases are only planned when the route needs them.",
       stopCost: "Cost per fuel stop ($)",
       stopCostHint: "An extra stop is added only when it saves more than this.",
+      deadhead: "Deadhead buffer (% of remaining miles)",
+      deadheadHint: "Extra fuel to arrive with, on top of reserve, for typical empty miles after delivery.",
     },
   },
   fuelPrices: {

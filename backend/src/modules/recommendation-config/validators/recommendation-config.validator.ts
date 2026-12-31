@@ -20,6 +20,11 @@ const recommendationConfigBodySchema = z
       .min(0)
       .max(500)
       .default(RECOMMENDATION_CONFIG_DEFAULTS.fuelStopCostDollars),
+    deadheadPercentOfRemainingMiles: z.coerce
+      .number()
+      .min(0)
+      .max(50)
+      .default(RECOMMENDATION_CONFIG_DEFAULTS.deadheadPercentOfRemainingMiles),
   })
   .refine((value) => value.sweetSpotMinPercent <= value.sweetSpotMaxPercent, {
     message: "Sweet spot minimum must be less than or equal to sweet spot maximum",

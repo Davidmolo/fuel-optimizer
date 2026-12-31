@@ -33,6 +33,12 @@ const recommendationConfigSchema = new Schema<RecommendationConfigDocument>(
       min: 0,
       max: 500,
     },
+    deadheadPercentOfRemainingMiles: {
+      type: Number,
+      default: RECOMMENDATION_CONFIG_DEFAULTS.deadheadPercentOfRemainingMiles,
+      min: 0,
+      max: 50,
+    },
   },
   { timestamps: true },
 );

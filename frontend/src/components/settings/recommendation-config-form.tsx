@@ -21,6 +21,7 @@ export type RecommendationConfigFormValues = {
   sweetSpotMaxPercent: string;
   minGallonsPerStop: string;
   fuelStopCostDollars: string;
+  deadheadPercentOfRemainingMiles: string;
 };
 
 type RecommendationConfigFormProps = {
@@ -228,6 +229,19 @@ export default function RecommendationConfigForm({
                 required
               />
               <FieldHint>{text.settings.fuelPlan.stopCostHint}</FieldHint>
+            </div>
+            <div>
+              <Label htmlFor="deadheadPercentOfRemainingMiles">{text.settings.fuelPlan.deadhead}</Label>
+              <Input
+                id="deadheadPercentOfRemainingMiles"
+                type="number"
+                min={0}
+                max={50}
+                value={values.deadheadPercentOfRemainingMiles}
+                onChange={(e) => onChange("deadheadPercentOfRemainingMiles", e.target.value)}
+                required
+              />
+              <FieldHint>{text.settings.fuelPlan.deadheadHint}</FieldHint>
             </div>
           </div>
         </section>

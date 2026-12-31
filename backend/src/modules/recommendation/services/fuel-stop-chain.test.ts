@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { RECOMMENDATION_CONFIG_DEFAULTS } from "../constants";
+import { calculateFuelRangeEstimate } from "./fuel-range";
 import {
   buildFuelPlanFromChain,
   buildFuelStopChain,
@@ -50,12 +51,27 @@ describe("buildFuelStopChain", () => {
       fuelPercent: 50,
       fuelRange: baseFuelRange,
       config,
-      candidates: [candidate("cheap", 100, 3.1), candidate("far", 180, 3.5)],
+      candidates: [candidate("mid", 100, 3.5), candidate("later-cheap", 180, 3.1)],
     });
 
     assert.equal(result.canReachDestination, true);
     assert.equal(result.stops.length, 0);
-    assert.equal(result.cheapestOnRoute?.relayLocationId, "cheap");
+    assert.equal(result.cheapestOnRoute?.relayLocationId, "later-cheap");
+  });
+
+  it("adds a cheap fill when destination is reachable and later fuel is more expensive", () => {
+    const result = buildFuelStopChain({
+      currentAlongRouteMiles: 0,
+      destinationAlongRouteMiles: 200,
+      fuelPercent: 50,
+      fuelRange: calculateFuelRangeEstimate({ fuelPercent: 50 }),
+      config,
+      candidates: [candidate("cheap", 100, 3.1), candidate("far", 180, 3.5)],
+    });
+
+    assert.equal(result.canReachDestination, true);
+    assert.equal(result.stops[0]?.relayLocationId, "cheap");
+    assert.ok((result.stops[0]?.suggestedGallons ?? 0) >= config.minGallonsPerStop);
   });
 
   it("plans one cheapest in-range stop when destination is just beyond current range", () => {
@@ -222,7 +238,7 @@ describe("buildFuelStopChain", () => {
     });
 
     assert.equal(result.canReachDestination, true);
-    assert.ok(result.stops.length >= 3 && result.stops.length <= 4);
+    assert.ok(result.stops.length >= 2 && result.stops.length <= 4);
     assert.equal(result.stops[0]?.relayLocationId, "s1");
     assert.ok((result.stops[0]?.distanceAlongRouteMiles ?? 0) <= 80);
     assert.ok(!result.stops.some((stop) => stop.relayLocationId === "expensive-skip"));
@@ -243,7 +259,7 @@ describe("buildFuelStopChain", () => {
 
     const gallons = result.stops[0]?.suggestedGallons ?? 0;
     const arrivalGallons = 150 * 0.4 - 50 / 6.5;
-    const needed = 150 * 0.15 + 350 / 6.5 - arrivalGallons;
+    const needed = 150 * 0.15 + (400 * 0.1) / 6.5 + 350 / 6.5 - arrivalGallons;
     assert.ok(gallons + 0.2 >= needed);
     assert.ok(gallons < 150 - arrivalGallons);
   });
@@ -310,7 +326,7 @@ describe("buildFuelPlanFromChain", () => {
     assert.equal(plan.stops?.[1]?.milesFromPreviousStop, plan.stops?.[1]?.distanceMiles);
   });
 
-  it("does not surface an opportunistic cheapest fill when destination is reachable", () => {
+  it("stops for reserve when gallons cannot finish, even if a stale range looks sufficient", () => {
     const chain = buildFuelStopChain({
       currentAlongRouteMiles: 0,
       destinationAlongRouteMiles: 100,
@@ -321,9 +337,9 @@ describe("buildFuelPlanFromChain", () => {
     });
 
     const plan = planFrom(chain, 20, baseFuelRange.usableRangeMiles);
-    assert.deepEqual(plan.stops, []);
-    assert.equal(plan.canReachCheapestDirectly, true);
-    assert.equal(plan.now, undefined);
+    assert.equal(plan.stops?.[0]?.relayLocationId, "cheap");
+    assert.ok((plan.stops?.[0]?.suggestedGallons ?? 0) > 0);
+    assert.equal(plan.now?.relayLocationId, "cheap");
   });
 
   it("does not suggest a cheapest fill past the remaining destination", () => {

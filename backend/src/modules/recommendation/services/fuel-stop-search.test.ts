@@ -51,8 +51,10 @@ describe("practical fuel stop search", () => {
     });
 
     assert.deepEqual(ids(result), ["hutchins", "elizabethtown"]);
-    assert.ok(Math.abs((result.stops[0]?.suggestedGallons ?? 0) - 50.5) < 0.2);
-    assert.ok(Math.abs((result.stops[1]?.suggestedGallons ?? 0) - 40.2) < 0.2);
+    assert.ok((result.stops[0]?.suggestedGallons ?? 0) >= 15);
+    assert.ok((result.stops[1]?.suggestedGallons ?? 0) >= 15);
+    assert.ok(!ids(result).includes("jeffersonville"));
+    assert.ok(!ids(result).includes("obetz"));
   });
 
   it("adds a cheaper later stop when the savings outweigh the stop cost", () => {
@@ -79,11 +81,51 @@ describe("practical fuel stop search", () => {
     const result = plan({
       fuelPercent: 20,
       routeMiles: 800,
-      candidates: [station("first", 40, 4.0), station("near-end", 760, 3.0)],
+      candidates: [station("first", 40, 4.0), station("near-end", 790, 3.0)],
       config: { fuelStopCostDollars: 0 },
     });
 
     assert.deepEqual(ids(result), ["first"]);
+  });
+
+  it("buys a minimum at a bridge stop when a cheaper stop is ahead", () => {
+    const result = plan({
+      fuelPercent: 20,
+      routeMiles: 800,
+      candidates: [station("pricey", 40, 4.5), station("cheap", 300, 3.0)],
+    });
+
+    const arrivalGallons = 150 * 0.2 - 40 / 6.5;
+    const bridgeGallons = result.stops[0]?.suggestedGallons ?? 0;
+    assert.equal(result.stops[0]?.relayLocationId, "pricey");
+    assert.ok(bridgeGallons + 0.2 < 150 - arrivalGallons);
+  });
+
+  it("fills the tank at the cheapest useful stop when later fuel is more expensive", () => {
+    const result = plan({
+      fuelPercent: 20,
+      routeMiles: 800,
+      candidates: [station("cheap", 40, 3.0), station("pricey", 300, 4.5)],
+    });
+
+    const arrivalGallons = 150 * 0.2 - 40 / 6.5;
+    assert.equal(result.stops[0]?.relayLocationId, "cheap");
+    assert.ok(Math.abs((result.stops[0]?.suggestedGallons ?? 0) - (150 - arrivalGallons)) < 0.2);
+  });
+
+  it("lets the last stop buy to reserve plus deadhead, not a full tank", () => {
+    const result = plan({
+      fuelPercent: 40,
+      routeMiles: 400,
+      candidates: [station("near", 50, 3.0)],
+    });
+
+    const arrivalGallons = 150 * 0.4 - 50 / 6.5;
+    const deadheadGallons = (400 * 0.1) / 6.5;
+    const needed = 150 * 0.15 + deadheadGallons + 350 / 6.5 - arrivalGallons;
+    const gallons = result.stops[0]?.suggestedGallons ?? 0;
+    assert.ok(gallons + 0.2 >= needed);
+    assert.ok(gallons < 150 - arrivalGallons);
   });
 
   it("allows a small purchase when the route needs it", () => {

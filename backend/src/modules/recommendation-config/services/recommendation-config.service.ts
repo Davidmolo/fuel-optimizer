@@ -21,6 +21,8 @@ function toConfigValues(document: RecommendationConfigValues): RecommendationCon
     sweetSpotMaxPercent: document.sweetSpotMaxPercent,
     minGallonsPerStop: document.minGallonsPerStop ?? RECOMMENDATION_CONFIG_DEFAULTS.minGallonsPerStop,
     fuelStopCostDollars: document.fuelStopCostDollars ?? RECOMMENDATION_CONFIG_DEFAULTS.fuelStopCostDollars,
+    deadheadPercentOfRemainingMiles:
+      document.deadheadPercentOfRemainingMiles ?? RECOMMENDATION_CONFIG_DEFAULTS.deadheadPercentOfRemainingMiles,
   };
 }
 
